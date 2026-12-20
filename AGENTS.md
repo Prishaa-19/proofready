@@ -29,7 +29,8 @@ To be filled in after the project is scaffolded.
 - Use TypeScript strict mode.
 - Do not use `any`; use explicit types or validate `unknown` values.
 - Store amounts in paise as whole numbers and use integer arithmetic.
-- Data access must happen only through server code.
+- All data reads and writes must go through server code, except file-upload bytes sent directly from the browser using a server-issued signed upload URL.
+- Before issuing an upload URL, the server must verify that the user is logged in and owns the target storage folder, choose the exact file path within it, and set a 60-second expiry. The browser may upload only to that URL; all other reads and writes go through server code.
 
 ## 5. Hard rules
 

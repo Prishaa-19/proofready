@@ -14,6 +14,8 @@ Privacy controls must cover database rows, files, extracted values, reports, job
 
 Enable row-level security (RLS) on **every application table**, including profiles, year workspaces and audit records. Deny anonymous access. Read/write policies enforce the authenticated owner, and `WITH CHECK` prevents changing ownership or inserting references to someone else's workspace. Apply matching policies to Supabase Storage objects. Workers with elevated credentials must independently enforce owner/year membership and account status; those credentials never reach the browser. [Supabase RLS documentation](https://supabase.com/docs/guides/database/postgres/row-level-security).
 
+All data reads and writes go through server code, with one narrow exception for file-upload bytes. The server must verify that the user is logged in and owns the target storage folder/workspace before issuing a signed upload URL valid for **60 seconds**. It selects one new exact file path inside that user's folder; the browser uploads only to that URL. All other operations, including database changes, file reads/downloads, listing, deletes and upload finalisation, remain server-only.
+
 ### PAN encryption and display
 
 The application encrypts PAN before saving it. Use authenticated encryption through established platform APIs, with a fresh nonce and a versioned encryption envelope; keep the application encryption key in server-managed secrets outside the database. Store ciphertext plus only the **last 4 characters** for display, including for employee, landlord, lender and extracted PAN. Do not expose full PAN in ordinary UI, generated summaries, findings, audit metadata or AI text. PAN is never a plaintext field inside a general JSON payload.
@@ -28,9 +30,13 @@ Application previews mask PAN; an explicitly requested export of original proofs
 
 **PDF passwords are never stored** in the database, storage, logs, URLs, browser storage or job payloads. P0 keeps the spec's rejection of password-protected PDFs and requests an unlocked, redacted copy. A future local-unlock feature would hold a password only in volatile browser memory and require a separate decision before shipping; this ADR does not add password cracking or server-side unlock processing.
 
-### Private files and 60-second links
+### Private files and 60-second upload URLs
 
-Private objects have no public URLs. After checking ownership, issue a signed file link valid for **60 seconds**. Treat it as a bearer credential: never log, persist, email or include it in analytics/referrers. An expired request must obtain fresh authorisation. Signed links alone do not revoke an already issued link on sign-out; file-key access is checked separately, and deletion removes the object. Downloads already saved by the user cannot be recalled. [Supabase signed URLs](https://supabase.com/docs/reference/javascript/storage-from-createsignedurl), [private file access and revocation](https://supabase.com/docs/guides/storage/serving/downloads).
+Private objects have no public URLs. The upload URL is an upload-only bearer credential bound to the server-selected object path and expires 60 seconds after issuance. Never log, persist, email or include it in analytics/referrers. After expiry, obtain fresh authenticated authorisation; the storage endpoint must reject new requests using the expired URL. Do not promise single-use or immediate revocation merely because a URL is signed. Server finalisation revalidates the uploaded object and account state before accepting it as evidence.
+
+Use the S3-compatible presigning route in ADR 0001: Supabase's ordinary upload-signing helper has a two-hour lifetime. Generated S3 signing keys bypass RLS, so keep them server-only and explicitly enforce the authenticated user, owned workspace and exact object path before signing. The browser receives the constrained URL, never the signing secret or a general storage credential. [Supabase upload URL lifetime](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl), [Supabase S3 authentication](https://supabase.com/docs/guides/storage/s3/authentication).
+
+File reads and exports are served through authenticated server code, not browser-facing signed download URLs. Recheck ownership/account status before reading storage or unwrapping file keys, and prevent caching private responses. Any short-lived storage read URL needed internally remains on the server. Downloads already saved by the user cannot be recalled.
 
 ### AI consent and minimisation
 
@@ -63,3 +69,4 @@ Audit records are server-appended, limited to event identifiers, consent version
 - Previews, generic JSON and audit metadata need explicit sensitive-data validation; protecting a single profile column is insufficient.
 - Local OCR can fail. A failed privacy check blocks upload and offers manual entry rather than allowing an unreviewed external transfer.
 - Consent, 60-second link expiry, masked PAN and export/deletion behaviour require observable acceptance tests using synthetic data.
+- Test that upload authorisation rejects anonymous/cross-owner requests, URLs cannot target another path, and new uploads fail after 60 seconds. Check that browser code has no direct read/write path beyond the authorised file upload.
