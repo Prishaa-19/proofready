@@ -1,0 +1,59 @@
+# ProofReady agent instructions
+
+## 1. Project
+
+ProofReady is a web app for salaried employees in India.
+It helps users prepare investment proofs for Tax Year 2026–27 under the Income-tax Act, 2025.
+It captures declarations, checks user-confirmed facts and highlights missing or mismatched proofs.
+It helps match Form 16/Form 130 against AIS and Form 26AS/Form 168.
+This tool is not tax advice.
+
+## 2. Repo map
+
+| Path | Purpose |
+|---|---|
+| `apps/web` | Next.js app. |
+| `packages/rules` | Rules engine and versioned tax rules. |
+| `packages/extract` | PDF text, local OCR and field extraction. |
+| `supabase/migrations` | Database schema and row-level security migrations. |
+| `samples/synthetic` | Synthetic sample documents and test data. |
+| `docs` | Research, product specification, architecture decisions and planning. |
+| `evidence` | Work, model and reasoning-effort evidence log. |
+
+## 3. Commands
+
+To be filled in after the project is scaffolded.
+
+## 4. Conventions
+
+- Use TypeScript strict mode.
+- Do not use `any`; use explicit types or validate `unknown` values.
+- Store amounts in paise as whole numbers and use integer arithmetic.
+- Data access must happen only through server code.
+
+## 5. Hard rules
+
+- Never commit secrets or real personal documents.
+- Every tax rule needs an official source link and a table test.
+- Every database table needs row-level security and a test for it.
+- The rules engine reads only user-confirmed values.
+- Never collect or store Aadhaar.
+- Scans are read with local OCR; the AI receives text only.
+
+## 6. Definition of done
+
+- Tests pass.
+- Typecheck is clean.
+- Self-review the diff.
+- Add a row to `evidence/log.md`.
+
+## 7. Reasoning effort policy
+
+- **Low:** boilerplate, config, styling, copy and renaming.
+- **Medium:** normal features, tests, refactors and docs.
+- **High:** tax-rule logic, security and data access, extraction schemas, Form 16 matching and hard bugs.
+- If a task fails twice at one level, retry one level higher and log it as a misfire in `evidence/log.md`.
+
+## 8. Commit format
+
+`type(scope): message [stage:name]`
