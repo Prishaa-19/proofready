@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendMagicLink } from "@/app/login/actions";
 import { completeOnboarding, signOut } from "@/app/app/actions";
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), rpc: vi.fn(), signOut: vi.fn(), requireSession: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), budget: vi.fn(), rpc: vi.fn(), signOut: vi.fn(), requireSession: vi.fn(), revalidate: vi.fn() }));
+vi.mock("@/lib/magic-link-rate-limit", () => ({ consumeMagicLinkBudget: mocks.budget }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({ auth: { signInWithOtp: mocks.send } }) }));
 vi.mock("@/lib/session", () => ({ requireSession: mocks.requireSession }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
@@ -12,6 +13,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://proofready.example");
   mocks.send.mockResolvedValue({ error: null });
+  mocks.budget.mockResolvedValue(true);
   mocks.rpc.mockResolvedValue({ error: null, data: "workspace-a" });
   mocks.signOut.mockResolvedValue({ error: null });
   mocks.requireSession.mockResolvedValue({ userId: "user-a", supabase: { rpc: mocks.rpc, auth: { signOut: mocks.signOut } } });
@@ -24,6 +26,7 @@ describe("magic-link and onboarding Server Actions", () => {
     form.set("email", "invalid");
     expect((await sendMagicLink({ status: "idle" }, form)).status).toBe("error");
     expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.budget).not.toHaveBeenCalled();
   });
   it("uses a fixed callback and returns the same generic sign-in response", async () => {
     const form = new FormData();
@@ -43,6 +46,19 @@ describe("magic-link and onboarding Server Actions", () => {
     const result = await sendMagicLink({ status: "idle" }, form);
     expect(result.status).toBe("error");
     expect(JSON.stringify(result)).not.toContain("synthetic-private-provider-detail");
+  });
+  it("shows a friendly limit message without sending an email", async () => {
+    mocks.budget.mockResolvedValue(false);
+    const form = new FormData(); form.set("email", "alice@example.com");
+    const result = await sendMagicLink({ status: "idle" }, form);
+    expect(result.message).toBe("Too many requests, try again later.");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it("fails closed if the limiter is unavailable", async () => {
+    mocks.budget.mockRejectedValue(new Error("synthetic-private-details"));
+    const form = new FormData(); form.set("email", "alice@example.com");
+    expect((await sendMagicLink({ status: "idle" }, form)).status).toBe("error");
+    expect(mocks.send).not.toHaveBeenCalled();
   });
   it("validates regime/year before any write", async () => {
     const form = new FormData();
