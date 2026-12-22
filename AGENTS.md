@@ -41,8 +41,8 @@ On Windows PowerShell, use `pnpm.cmd` in place of `pnpm` if script execution pol
 - Use TypeScript strict mode.
 - Do not use `any`; use explicit types or validate `unknown` values.
 - Store amounts in paise as whole numbers and use integer arithmetic.
-- All data reads and writes must go through server code, except file-upload bytes sent directly from the browser using a server-issued signed upload URL.
-- Before issuing an upload URL, the server must verify that the user is logged in and owns the target storage folder, choose the exact file path within it, and set a 60-second expiry. The browser may upload only to that URL; all other reads and writes go through server code.
+- All metadata reads and writes go through server code. File bytes may use server-authorised signed URLs: single-path uploads and 60-second downloads. Direct user-JWT Storage API calls are denied.
+- Before issuing an upload URL, the server verifies the logged-in user and owned tax year, creates a pending documents row and chooses the exact `userId/taxYearId/documentId.ext` path. Supabase upload URLs last two hours, with upsert disabled. The server verifies actual type, size (up to 10 MB) and hash before marking a file uploaded. Download URLs last 60 seconds; signing, listing, metadata changes and deletion remain server-only.
 
 ## 5. Hard rules
 
