@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database, TablesInsert, TablesUpdate } from "../../lib/database.types";
+import { CookieJar, nativeForm, startApplication } from "./http-helpers";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 const secretKey = process.env.SUPABASE_SECRET_KEY ?? "";
 const credentialsPresent = Boolean(url && publishableKey && secretKey);
 type TableName = keyof Database["public"]["Tables"];
-type TestUser = { id: string; token: string; client: SupabaseClient<Database> };
+type TestUser = { id: string; token: string; refreshToken: string; client: SupabaseClient<Database> };
 type Fixture = { table: TableName; id: string; body: Record<string, unknown>; patch: Record<string, unknown> };
 
 function fixture<T extends TableName>(table: T, body: TablesInsert<T> & { id: string }, patch: TablesUpdate<T>): Fixture {
@@ -46,7 +48,8 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     const userClient = client(publishableKey);
     const verified = await userClient.auth.verifyOtp({ type: "email", token_hash: link.data.properties.hashed_token });
     if (verified.error || !verified.data.session) throw new Error("Synthetic user sign-in failed.");
-    return { id: created.data.user.id, token: verified.data.session.access_token, client: userClient };
+    return { id: created.data.user.id, token: verified.data.session.access_token,
+      refreshToken: verified.data.session.refresh_token, client: userClient };
   }
 
   async function request(table: TableName, method: string, user?: TestUser, body?: Record<string, unknown>, id?: string) {
@@ -226,6 +229,14 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     expect(Boolean(denied.error)).toBe(true);
   });
 
+  it("rejects malformed encrypted identifier envelopes, including JSON null members", async () => {
+    const malformed = { version: 1, algorithm: null, ciphertext: null, nonce: null, tag: null, key_version: null, last4: null };
+    const inserted = await request("extracted_fields", "POST", userA, { id: randomUUID(), user_id: userA.id,
+      tax_year_id: yearA, field_key: "landlord_pan", source_kind: "manual", source_revision: 1,
+      value_type: "pan", review_status: "pending", suggested_value: malformed });
+    expect(inserted.ok).toBe(false);
+  });
+
   it("isolates private storage reads, lists, writes, renames, signed links and deletion", async () => {
     const path = pathFor(userA.id, yearA, "proof");
     const own = await userA.client.storage.from("documents").download(path);
@@ -262,6 +273,57 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     const unchanged = await userA.client.storage.from("documents").download(path);
     expect(unchanged.data ? [...new Uint8Array(await unchanged.data.arrayBuffer())] : []).toEqual([10, 20, 30, 40]);
   });
+
+  it("serves protected pages and runs onboarding/sign-out through real HTTP Server Actions", async () => {
+    const app = await startApplication();
+    try {
+      const loggedOut = await fetch(`${app.origin}/app/start`, { redirect: "manual" });
+      expect(new URL(loggedOut.headers.get("location") ?? "/", app.origin).pathname).toBe("/login");
+      expect(loggedOut.headers.get("cache-control")).toContain("no-store");
+      const invalidLink = await fetch(`${app.origin}/auth/callback?next=https://attacker.example`, { redirect: "manual" });
+      expect(invalidLink.headers.get("location")).toBe(`${app.origin}/login?error=invalid-link`);
+
+      // Reset only this synthetic user's workspace, to exercise a first login.
+      expect((await request("profiles", "DELETE", userB, undefined, userB.id)).ok).toBe(true);
+      const jar = new CookieJar();
+      const ssr = createServerClient<Database>(url, publishableKey, { cookies: {
+        getAll: () => jar.getAll(), setAll: (values) => { for (const { name, value } of values) jar.set(name, value); },
+      } });
+      const session = await ssr.auth.setSession({ access_token: userB.token, refresh_token: userB.refreshToken });
+      if (session.error) throw new Error("Synthetic HTTP session setup failed.");
+      const browser = async (path: string, body?: FormData) => {
+        const response = await fetch(`${app.origin}${path}`, {
+          method: body ? "POST" : "GET", body, redirect: "manual",
+          headers: { Cookie: jar.header(), ...(body ? { Origin: app.origin } : {}) },
+        });
+        jar.absorb(response);
+        return response;
+      };
+      const first = await browser("/app");
+      expect(new URL(first.headers.get("location") ?? "/", app.origin).pathname).toBe("/app/start");
+      const start = await browser("/app/start");
+      expect(start.status).toBe(200);
+      const declaration = nativeForm(await start.text(), 'name="taxYear"');
+      declaration.set("taxYear", "2026-27"); declaration.set("regime", "new");
+      declaration.set("user_id", userA.id); // This untrusted field must be ignored.
+      const saved = await browser("/app/start", declaration);
+      expect(saved.status).toBe(303);
+      expect(new URL(saved.headers.get("location") ?? "/", app.origin).pathname).toBe("/app");
+      const workspace = await browser("/app");
+      expect(workspace.status).toBe(200);
+      const html = await workspace.text();
+      expect(html.includes("What still applies")).toBe(true);
+      expect(html.includes("Employer NPS contributions")).toBe(true);
+      const persisted = await userB.client.from("tax_years").select("user_id,regime").eq("user_id", userB.id).single();
+      expect(Boolean(persisted.error)).toBe(false);
+      expect(persisted.data?.regime).toBe("new");
+      const signedOut = await browser("/app", nativeForm(html, "Sign out"));
+      expect(signedOut.status).toBe(303);
+      expect(new URL(signedOut.headers.get("location") ?? "/", app.origin).pathname).toBe("/login");
+      const afterSignOut = await browser("/app");
+      expect(new URL(afterSignOut.headers.get("location") ?? "/", app.origin).pathname).toBe("/login");
+    } finally { await app.stop(); }
+  }, 60_000);
 
   it("allows authenticated owners to update and delete their own rows on every table", async () => {
     for (const item of fixtures) {

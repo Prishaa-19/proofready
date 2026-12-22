@@ -30,7 +30,7 @@ Run these commands from the repository root with Node.js 24 and pnpm 10.32.1 (pi
 | `pnpm dev` | Start the Next.js app at http://localhost:3000. |
 | `pnpm build` | Build the web app and both TypeScript packages. |
 | `pnpm test` | Run offline workspace unit tests once. |
-| `pnpm test:integration` | Run live Supabase isolation tests with `apps/web/.env.local`; missing credentials skip in CI. |
+| `pnpm test:integration` | After `pnpm build`, run live Supabase/HTTP isolation tests with `apps/web/.env.local`; missing credentials skip in CI. |
 | `pnpm lint` | Lint repository JavaScript and TypeScript with zero warnings allowed. |
 | `pnpm typecheck` | Generate Next.js route types and check all three packages without emitting JavaScript. |
 
