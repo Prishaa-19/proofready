@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 const tablesSql = readFileSync(new URL("../../../../supabase/migrations/20261222090000_application_tables.sql", import.meta.url), "utf8");
 const policiesSql = readFileSync(new URL("../../../../supabase/migrations/20261222090100_owner_policies_and_onboarding.sql", import.meta.url), "utf8");
 const guardsSql = readFileSync(new URL("../../../../supabase/migrations/20261222090200_anonymous_and_value_guards.sql", import.meta.url), "utf8");
+const storageSql = readFileSync(new URL("../../../../supabase/migrations/20261222090300_server_storage_boundary.sql", import.meta.url), "utf8");
+const rateSql = readFileSync(new URL("../../../../supabase/migrations/20261222090400_magic_link_rate_limits.sql", import.meta.url), "utf8");
 const tables = ["profiles", "tax_years", "landlords", "declarations", "documents", "extracted_fields",
   "rule_runs", "findings", "reconciliations", "reminders", "audit_log"];
 
@@ -47,5 +49,20 @@ describe("migration security contracts", () => {
     expect(guardsSql).toContain("auth.jwt())->>'is_anonymous'");
     expect(guardsSql).toContain("coalesce(proofready_private.valid_field_value(value_type, suggested_value), false)");
     expect(guardsSql).toContain("coalesce(proofready_private.valid_field_value(value_type, confirmed_value), false)");
+  });
+  it("removes the Storage allow policy, fences the bucket and protects upload status", () => {
+    expect(storageSql).toContain("drop policy if exists documents_owner_folder on storage.objects");
+    expect(storageSql).toContain("as restrictive");
+    expect(storageSql).toContain("using (bucket_id <> 'documents') with check (bucket_id <> 'documents')");
+    expect(storageSql).toContain("revoke insert, update, delete on public.documents from public, anon, authenticated");
+  });
+  it("locks both sliding-window budgets atomically in an RLS-protected private table", () => {
+    expect(rateSql).toContain("alter table proofready_private.magic_link_requests enable row level security");
+    expect(rateSql).toContain("from public, anon, authenticated");
+    expect(rateSql).toContain("pg_advisory_xact_lock(least(email_lock, ip_lock))");
+    expect(rateSql).toContain("interval '15 minutes') >= 3");
+    expect(rateSql).toContain("interval '1 hour') >= 10");
+    expect(rateSql).toContain("to service_role");
+    expect(rateSql).not.toContain("security definer");
   });
 });

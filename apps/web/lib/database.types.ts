@@ -196,6 +196,8 @@ export type Database = {
           storage_path: string
           tax_year_id: string
           updated_at: string
+          upload_expires_at: string | null
+          uploaded_at: string | null
           user_id: string
         }
         ComputedFields: never
@@ -226,6 +228,8 @@ export type Database = {
           storage_path: string
           tax_year_id: string
           updated_at?: string
+          upload_expires_at?: string | null
+          uploaded_at?: string | null
           user_id: string
         }
         Update: {
@@ -255,6 +259,8 @@ export type Database = {
           storage_path?: string
           tax_year_id?: string
           updated_at?: string
+          upload_expires_at?: string | null
+          uploaded_at?: string | null
           user_id?: string
         }
         Relationships: [
@@ -953,6 +959,10 @@ export type Database = {
       complete_onboarding: {
         Args: { selected_regime: string; selected_year?: string }
         Returns: string
+      }
+      consume_magic_link_budget: {
+        Args: { email_digest: string; ip_digest: string }
+        Returns: boolean
       }
     }
     Enums: {
