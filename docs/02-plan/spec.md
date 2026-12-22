@@ -53,7 +53,7 @@ Out of scope: a native mobile app, ITR filing or submission, personalised tax ad
 2. Email users request a magic link; Google users complete the provider's sign-in and consent flow.
 3. A valid sign-in creates or opens their account. Expired links, cancelled consent and failed authentication offer a clear retry.
 4. The user lands on tax-year selection or resumes their last workspace.
-5. Sign-out ends access to private pages and files until authentication succeeds again.
+5. Sign-out clears the browser session and prevents normal navigation to private pages until authentication succeeds again. PR #1 review accepts that copied access JWTs remain valid until expiry and issued download URLs remain valid for their 60-second lifetime; see the [threat-model decision](../security/threat-model.md). No session-tracking registry is added in this slice.
 
 ### P0-02 — Database per user and tax year
 
