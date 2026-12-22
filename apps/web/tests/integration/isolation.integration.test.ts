@@ -73,6 +73,24 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     return (result.payload as Record<string, unknown>[])[0];
   }
 
+  function assertAuthorizationDenied(result: { ok: boolean; payload: unknown }, label: string) {
+    const error = result.payload && typeof result.payload === "object" ? result.payload as Record<string, unknown> : {};
+    const denied = error.code === "42501" || (typeof error.message === "string" && /row.level security/i.test(error.message));
+    expect(result.ok, label).toBe(false);
+    expect(denied, `${label}: expected an authorization failure, not an unrelated constraint`).toBe(true);
+  }
+
+  function freshForeignBody(item: Fixture) {
+    const body: Record<string, unknown> = { ...item.body, id: randomUUID() };
+    if (item.table === "documents") body.storage_path = pathFor(userA.id, yearA, randomUUID());
+    if (item.table === "rule_runs") { body.idempotency_key = randomUUID(); body.confirmed_field_refs = []; }
+    if (item.table === "findings") { body.subject_key = randomUUID(); body.evidence_refs = []; }
+    if (item.table === "reconciliations") { body.document_ids = []; body.confirmed_field_ids = []; }
+    if (item.table === "reminders") body.delivery_key = randomUUID();
+    if (item.table === "extracted_fields") body.logical_field_id = randomUUID();
+    return body;
+  }
+
   beforeAll(async () => {
     if (!credentialsPresent) throw new Error("Set the three Supabase credentials in apps/web/.env.local to run integration tests.");
     admin = client(secretKey);
@@ -84,7 +102,7 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
 
     // A has no profile yet: a foreign INSERT cannot be masked by a duplicate-key error.
     const forgedProfile = await request("profiles", "POST", userB, { id: userA.id });
-    expect(forgedProfile.ok, "B must not create A's profile").toBe(false);
+    assertAuthorizationDenied(forgedProfile, "B must not create A's profile");
 
     const now = new Date().toISOString();
     const landlordId = randomUUID();
@@ -132,10 +150,20 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
         event_type: "onboarding_completed", entity_type: "profile", entity_id: userA.id }, { metadata: { count: 1 } }),
     ];
     for (const item of fixtures) {
+      if (item.table === "tax_years") {
+        // A's profile exists, but its one supported tax year does not. This
+        // cannot fail merely because (user_id, label) already exists.
+        assertAuthorizationDenied(await request("tax_years", "POST", userB, freshForeignBody(item)), "B cannot insert A's year");
+      }
+      if (item.table === "documents") {
+        const inserted = await admin.from("documents").insert(item.body as TablesInsert<"documents">);
+        if (inserted.error) throw new Error("Server-owned document fixture insertion failed.");
+        continue;
+      }
       const result = await request(item.table, "POST", userA, item.body);
       if (!result.ok) throw new Error(`Synthetic fixture insertion failed for ${item.table} (HTTP ${result.status}).`);
     }
-    const uploaded = await userA.client.storage.from("documents").upload(documentPath,
+    const uploaded = await admin.storage.from("documents").upload(documentPath,
       new Uint8Array([10, 20, 30, 40]), { contentType: "application/octet-stream" });
     if (uploaded.error) throw new Error("Synthetic storage fixture upload failed.");
   });
@@ -167,17 +195,20 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     const original = await ownerRow(item);
     for (const method of ["GET", "PATCH", "DELETE"]) {
       const result = await request(table, method, userB, method === "PATCH" ? item.patch : undefined, item.id);
-      expect(result.ok, `B ${method} unexpectedly failed outside RLS for ${table}`).toBe(true);
-      expect(result.payload).toEqual([]);
+      if (table === "documents" && method !== "GET") assertAuthorizationDenied(result, `B ${method} documents`);
+      else {
+        expect(result.ok, `B ${method} unexpectedly failed outside RLS for ${table}`).toBe(true);
+        expect(result.payload).toEqual([]);
+      }
       const anonymous = await request(table, method, undefined, method === "PATCH" ? item.patch : undefined, item.id);
-      expect(anonymous.ok, `Anonymous ${method} allowed for ${table}`).toBe(false);
+      assertAuthorizationDenied(anonymous, `Anonymous ${method} ${table}`);
     }
-    if (table !== "profiles") {
-      const forged = await request(table, "POST", userB, { ...item.body, id: randomUUID() });
-      expect(forged.ok, `B inserted A-owned ${table}`).toBe(false);
+    if (table !== "profiles" && table !== "tax_years") {
+      const forged = await request(table, "POST", userB, freshForeignBody(item));
+      assertAuthorizationDenied(forged, `B cannot insert A-owned ${table}`);
     }
-    const anonymousInsert = await request(table, "POST", undefined, { ...item.body, id: randomUUID() });
-    expect(anonymousInsert.ok).toBe(false);
+    const anonymousInsert = await request(table, "POST", undefined, freshForeignBody(item));
+    assertAuthorizationDenied(anonymousInsert, `Anonymous INSERT ${table}`);
     expect(await ownerRow(item)).toEqual(original);
   });
 
@@ -237,11 +268,20 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     expect(inserted.ok).toBe(false);
   });
 
-  it("isolates private storage reads, lists, writes, renames, signed links and deletion", async () => {
+  it("denies direct storage access even to authenticated owners", async () => {
     const path = pathFor(userA.id, yearA, "proof");
-    const own = await userA.client.storage.from("documents").download(path);
-    expect(Boolean(own.error)).toBe(false);
-    expect(own.data ? [...new Uint8Array(await own.data.arrayBuffer())] : []).toEqual([10, 20, 30, 40]);
+    for (const direct of [userA.client, userB.client, client(publishableKey)]) {
+      const bucket = direct.storage.from("documents");
+      expect(Boolean((await bucket.download(path)).error)).toBe(true);
+      expect((await bucket.list(`${userA.id}/${yearA}/${runId}`)).data ?? []).toEqual([]);
+      expect(Boolean((await bucket.createSignedUrl(path, 60)).error)).toBe(true);
+      expect(Boolean((await bucket.createSignedUploadUrl(pathFor(userA.id, yearA, randomUUID()))).error)).toBe(true);
+      const directPath = pathFor(userA.id, yearA, randomUUID()); objectPaths.add(directPath);
+      expect(Boolean((await bucket.upload(directPath, new Uint8Array([99]), { contentType: "application/octet-stream" })).error)).toBe(true);
+      expect(Boolean((await bucket.update(path, new Uint8Array([99]), { contentType: "application/octet-stream" })).error)).toBe(true);
+      expect((await bucket.remove([path])).data ?? []).toEqual([]);
+      expect(Boolean((await bucket.move(path, directPath)).error)).toBe(true);
+    }
     const foreignRead = await userB.client.storage.from("documents").download(path);
     expect(Boolean(foreignRead.error)).toBe(true);
     const foreignList = await userB.client.storage.from("documents").list(`${userA.id}/${yearA}/${runId}`);
@@ -270,7 +310,7 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
       { contentType: "application/octet-stream" })).error)).toBe(true);
     const publicResponse = await fetch(userA.client.storage.from("documents").getPublicUrl(path).data.publicUrl);
     expect(publicResponse.ok).toBe(false);
-    const unchanged = await userA.client.storage.from("documents").download(path);
+    const unchanged = await admin!.storage.from("documents").download(path);
     expect(unchanged.data ? [...new Uint8Array(await unchanged.data.arrayBuffer())] : []).toEqual([10, 20, 30, 40]);
   });
 
@@ -325,13 +365,23 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
     } finally { await app.stop(); }
   }, 60_000);
 
-  it("allows authenticated owners to update and delete their own rows on every table", async () => {
+  it("keeps document verification server-owned while allowing other owner CRUD", async () => {
     for (const item of fixtures) {
+      if (item.table === "documents") {
+        assertAuthorizationDenied(await request("documents", "PATCH", userA, { status: "uploaded", uploaded_at: new Date().toISOString() }, item.id), "Owner cannot self-verify a document");
+        assertAuthorizationDenied(await request("documents", "DELETE", userA, undefined, item.id), "Owner cannot bypass server document deletion");
+        continue;
+      }
       const updated = await request(item.table, "PATCH", userA, item.patch, item.id);
       expect(updated.ok, `Owner update failed for ${item.table}`).toBe(true);
       expect(Array.isArray(updated.payload) ? updated.payload.length : -1).toBe(1);
     }
     for (const item of [...fixtures].reverse()) {
+      if (item.table === "documents") {
+        const removed = await admin!.from("documents").delete().eq("id", item.id).eq("user_id", userA.id);
+        expect(Boolean(removed.error)).toBe(false);
+        continue;
+      }
       const removed = await request(item.table, "DELETE", userA, undefined, item.id);
       expect(removed.ok, `Owner delete failed for ${item.table}`).toBe(true);
       expect(Array.isArray(removed.payload) ? removed.payload.length : -1).toBe(1);
