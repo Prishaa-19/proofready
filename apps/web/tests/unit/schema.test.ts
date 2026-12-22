@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const tablesSql = readFileSync(new URL("../../../../supabase/migrations/20261222090000_application_tables.sql", import.meta.url), "utf8");
 const policiesSql = readFileSync(new URL("../../../../supabase/migrations/20261222090100_owner_policies_and_onboarding.sql", import.meta.url), "utf8");
+const guardsSql = readFileSync(new URL("../../../../supabase/migrations/20261222090200_anonymous_and_value_guards.sql", import.meta.url), "utf8");
 const tables = ["profiles", "tax_years", "landlords", "declarations", "documents", "extracted_fields",
   "rule_runs", "findings", "reconciliations", "reminders", "audit_log"];
 
@@ -39,5 +40,12 @@ describe("migration security contracts", () => {
     expect(columns.length).toBeGreaterThan(10);
     for (const column of columns) expect(column[2]).toBe("bigint");
     expect(tablesSql).not.toMatch(/^\s+\w*(aadhaar|password)\w*\s+\w+/im);
+  });
+
+  it("denies guest identities and fails closed on nullable JSON validation", () => {
+    expect(guardsSql).toContain("as restrictive for all to authenticated");
+    expect(guardsSql).toContain("auth.jwt())->>'is_anonymous'");
+    expect(guardsSql).toContain("coalesce(proofready_private.valid_field_value(value_type, suggested_value), false)");
+    expect(guardsSql).toContain("coalesce(proofready_private.valid_field_value(value_type, confirmed_value), false)");
   });
 });
