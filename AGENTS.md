@@ -22,7 +22,18 @@ This tool is not tax advice.
 
 ## 3. Commands
 
-To be filled in after the project is scaffolded.
+Run these commands from the repository root with Node.js 24 and pnpm 10.32.1 (pinned in `package.json`):
+
+| Command | Purpose |
+|---|---|
+| `pnpm install --frozen-lockfile` | Install all workspace dependencies using the committed lockfile. |
+| `pnpm dev` | Start the Next.js app at http://localhost:3000. |
+| `pnpm build` | Build the web app and both TypeScript packages. |
+| `pnpm test` | Run workspace tests once (currently the rules-package placeholder test). |
+| `pnpm lint` | Lint repository JavaScript and TypeScript with zero warnings allowed. |
+| `pnpm typecheck` | Generate Next.js route types and check all three packages without emitting JavaScript. |
+
+On Windows PowerShell, use `pnpm.cmd` in place of `pnpm` if script execution policy blocks the PowerShell shim.
 
 ## 4. Conventions
 
