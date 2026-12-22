@@ -135,9 +135,15 @@ Metadata for private encrypted evidence and generated artifacts. Supabase Storag
 | `revision` | integer | Immutable content version; replacement creates a new revision and consent boundary. |
 | `error_code` | text, nullable | Allowlisted processing error, not a raw exception/body. |
 | `expires_at` | timestamptz, nullable | Cleanup deadline for generated temporary exports. |
+| `upload_expires_at` | timestamptz, nullable | PR #1 review: server-owned two-hour pending-upload reservation deadline. |
+| `uploaded_at` | timestamptz, nullable | PR #1 review: set only after server type/size/hash verification. |
 | `updated_at` | timestamptz | Last lifecycle change. |
 
 Reject Aadhaar/password-protected or unscreenable files before upload; do not create an evidence row containing rejected contents. A failed transfer may leave only safe lifecycle metadata and must clean up its orphan object/key envelope. Store the current consent on the document and historical grant/revocation events in `audit_log`. AI dispatch checks that the consent digest and revision match the actual minimised text. Extraction retries require the same still-valid consent.
+
+PR #1 review supersedes the initial document-write policy: owner SELECT remains under RLS, but INSERT/UPDATE/DELETE are server-only so verification cannot be forged. Added states `pending_upload` and `uploaded` distinguish a two-hour reservation from a verified transfer; neither confirms document classification or extracted fields. The server owns the canonical path, expected type/size/hash and wrapped file key. Downloads are signed for 60 seconds after ownership and verified-state checks.
+
+Infrastructure addition: `proofready_private.magic_link_requests` stores `id uuid`, `created_at timestamptz`, `email_hash text` and `ip_hash text`, with RLS and no anonymous/authenticated table grants. Only the service-role limiter RPC can consume the atomic 3/email/15-minute and 10/IP/hour sliding windows. Digests are keyed HMACs, not raw email/IP. This is not a twelfth user-owned tax-data table; it is private abuse-control infrastructure.
 
 ## 6. extracted_fields
 

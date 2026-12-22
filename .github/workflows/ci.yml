@@ -33,3 +33,5 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Integration tests (skip without credentials)
+        run: pnpm test:integration
