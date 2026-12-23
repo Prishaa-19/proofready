@@ -18,6 +18,7 @@ export function journeyCount(rules: readonly ValidatedRule[], input: RulesInput)
   for (const [index, { journey, date }] of ordered.entries()) {
     if (date < cfg.block_start || date > cfg.block_end) throw new ReviewRequired("Wrong calendar block");
     if (value(journey.priorBlockCarryover, `lta.journeys.${journey.id}.priorBlockCarryover`)) {
+      if (ordered.some((other) => other.journey.id !== journey.id && other.date === date)) throw new ReviewRequired("Same-day chronology cannot establish the first carryover journey");
       if (!unused || index !== 0 || Number(date.slice(0, 4)) !== cfg.carryover_year || ++carryover > 1) throw new ReviewRequired("Ineligible carryover");
     } else regular += 1;
   }

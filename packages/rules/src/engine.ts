@@ -72,7 +72,22 @@ export const evaluateRules: RulesEngine = (suppliedRules, suppliedInput) => {
           const cfg = rule.check.parameters;
           if (!input.hra?.annualRentPaid) emit(claim.id, () => missing("hra.annualRentPaid"));
           else {
-            const required = input.hra.annualRentPaid.value > cfg.annual_rent_threshold_paise;
+            // Known period payments are a lower bound on annual rent. Never let
+            // a contradictory smaller annual total hide the PAN threshold. Use
+            // the maximum for duplicate months, not a potentially duplicated sum.
+            const byMonth = new Map<string, bigint>();
+            const periods = input.hra.periods ?? [];
+            for (const period of periods) {
+              if (period.month && period.rentPaid) {
+                const month = period.month.value;
+                if (month < rules.period_start.slice(0, 7) || month > rules.period_end.slice(0, 7)) continue;
+                const amount = BigInt(period.rentPaid.value);
+                if (amount > (byMonth.get(month) ?? 0n)) byMonth.set(month, amount);
+              }
+            }
+            const knownRentFloor = [...byMonth.values()].reduce((total, amount) => total + amount, 0n);
+            const required = input.hra.annualRentPaid.value > cfg.annual_rent_threshold_paise ||
+              knownRentFloor > BigInt(cfg.annual_rent_threshold_paise);
             const landlords = input.hra.landlords;
             if (!landlords?.length) emit(claim.id, () => required ? missing("hra.landlords") : { status: "satisfied" });
             else each(landlords, "hra.landlords", (landlord) => required ? flag(value(landlord.panPresent, `hra.landlords.${landlord.id}.panPresent`) && value(landlord.panValid, `hra.landlords.${landlord.id}.panValid`)) : { status: "satisfied" });
@@ -98,7 +113,7 @@ export const evaluateRules: RulesEngine = (suppliedRules, suppliedInput) => {
         case "health_category_caps": emit(claim.id, () => healthAllowance(rules.rules, input, claim)); break;
         case "health_checkup_cap": emit(claim.id, () => checkupAllowance(rules.rules, input)); break;
         case "health_payment_mode": each(input.sec126?.payments, "sec126.payments", paymentMode); break;
-        case "health_medical_eligibility": each(input.sec126?.payments, "sec126.payments", medicalEligibility); break;
+        case "health_medical_eligibility": each(input.sec126?.payments, "sec126.payments", (payment) => medicalEligibility(payment, input.sec126?.payments)); break;
         case "self_occupied_interest": emit(claim.id, () => homeInterest(rules.rules, input, claim)); break;
         case "lender_certificate": each(input.homeLoan?.loans, "homeLoan.loans", (loan) => flag(value(loan.lenderCertificatePresent, `homeLoan.loans.${loan.id}.lenderCertificatePresent`))); break;
         case "lta_journey_count": emit(claim.id, () => journeyCount(rules.rules, input)); break;

@@ -32,6 +32,9 @@ export const inputSchema = z.strictObject({
   employerNps: z.strictObject({ claimId: text, salary: fact(money), employer: fact(z.enum(["central_government", "state_government", "other"])), contribution: fact(money), notifiedScheme: fact(bool) }).optional(),
   proofs: unique(proof).optional(),
 }).superRefine((input, context) => {
+  if (new Set(input.claims.map((claim) => claim.area)).size !== input.claims.length) {
+    context.addIssue({ code: "custom", message: "Use one aggregate claim per area; duplicate areas cannot reset a ceiling" });
+  }
   const claims = new Map(input.claims.map((claim) => [claim.id, claim.area]));
   const sections = [input.hra, input.sec123, input.sec126, input.homeLoan, input.lta, input.employerNps];
   const areas = ["hra", "sec123", "sec126", "home-loan", "lta", "employer-nps"];

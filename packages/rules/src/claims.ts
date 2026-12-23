@@ -38,7 +38,7 @@ export function investmentCap(rules: readonly ValidatedRule[], input: RulesInput
 export function homeInterest(rules: readonly ValidatedRule[], input: RulesInput, claim: Claim): Result {
   const cfg = parameters(rules, "self_occupied_interest");
   const loans = list(input.homeLoan?.loans, "homeLoan.loans");
-  if (loans.length > 2) throw new ReviewRequired("More than two self-occupied properties unsupported");
+  if (loans.length > 2) throw new ReviewRequired("Property allocation for more than two loan records needs review");
   const high: number[] = [];
   const fallback: number[] = [];
   for (const loan of loans) {
@@ -52,7 +52,13 @@ export function homeInterest(rules: readonly ValidatedRule[], input: RulesInput,
     const borrowingYear = Number(borrowed.slice(0, 4));
     const endOfBorrowingYear = borrowed.slice(5) >= "04-01" ? borrowingYear + 1 : borrowingYear;
     const deadline = `${endOfBorrowingYear + cfg.completion_years_after_borrowing_year}-03-31`;
-    const interest = sum([value(loan.currentInterest, `${path}.currentInterest`), value(loan.eligiblePreCompletionInstalment, `${path}.eligiblePreCompletionInstalment`)]);
+    const instalment = value(loan.eligiblePreCompletionInstalment, `${path}.eligiblePreCompletionInstalment`);
+    const completedYear = Number(completed.slice(0, 4));
+    const endOfCompletionYear = completed.slice(5) >= "04-01" ? completedYear + 1 : completedYear;
+    if (instalment > 0 && 2027 > endOfCompletionYear + cfg.pre_completion_instalments - 1) {
+      throw new ReviewRequired("Pre-completion instalment is outside its statutory five-year window");
+    }
+    const interest = sum([value(loan.currentInterest, `${path}.currentInterest`), instalment]);
     const qualifies = (purpose === "acquisition" || purpose === "construction") && completed <= deadline && certificate;
     (qualifies ? high : fallback).push(interest);
   }

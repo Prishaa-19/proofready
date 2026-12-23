@@ -30,6 +30,8 @@ evaluator. Startup validation has additional table-driven tests.
 - Every field used by a rule has a `state: confirmed` envelope and a field-revision
   reference. Missing facts remain absent. No PAN/Aadhaar strings, document text,
   model suggestions, sessions or database handles enter this package.
+- Use one aggregate claim per area; investments, payments and loans are child
+  facts, not independent declarations that can reset a statutory ceiling.
 - Monetary inputs/results are non-negative safe integer paise. Fractions produced
   by percentage calculations require review until an applicable rounding rule is
   sourced; never silently round. Runtime validation rejects unsafe inputs; BigInt
@@ -49,6 +51,8 @@ evaluator. Startup validation has additional table-driven tests.
 - Missing loan-certificate status is unknown; confirmed absence selects the stated
   fallback and separately raises an evidence gap. Purpose and completion dates also
   determine the higher limit. Let-out property is not a self-occupied fallback.
+- Pre-completion interest must be inside its five-year instalment window. More
+  than two loan records need property-allocation review with the current input.
 - Proof dates mean the relevant payment/event, not the certificate's issue date.
   Statutory allocations and LTA block history can legitimately involve other years.
   Readiness checks do not invent employer acceptance requirements or tax law.

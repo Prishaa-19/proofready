@@ -7,4 +7,11 @@ const yamlFiles = Object.fromEntries(areas.map((area) => [area,
 ])) as Record<(typeof areas)[number], string>;
 
 // Eager on package startup: a broken/missing source or rules file prevents startup.
-export const rules202627 = loadYamlRules(yamlFiles);
+function freeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+export const rules202627 = freeze(loadYamlRules(yamlFiles));

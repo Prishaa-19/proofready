@@ -6,10 +6,17 @@ export function paymentMode(payment: HealthPayment): Result {
   const kind = value(payment.kind, `sec126.payments.${payment.id}.kind`);
   return flag(value(payment.mode, `sec126.payments.${payment.id}.mode`) === "non_cash" || kind === "checkup");
 }
-export function medicalEligibility(payment: HealthPayment): Result {
+export function medicalEligibility(payment: HealthPayment, allPayments: readonly HealthPayment[] = [payment]): Result {
   if (value(payment.kind, `sec126.payments.${payment.id}.kind`) !== "medical") return { status: "satisfied" };
   const senior = value(payment.beneficiarySeniorCitizen, `sec126.payments.${payment.id}.beneficiarySeniorCitizen`);
   const uninsured = value(payment.beneficiaryUninsured, `sec126.payments.${payment.id}.beneficiaryUninsured`);
+  if (uninsured) {
+    for (const other of allPayments.filter((item) => item.beneficiaryId === payment.beneficiaryId)) {
+      if (value(other.kind, `sec126.payments.${other.id}.kind`) === "insurance" && value(other.amount, `sec126.payments.${other.id}.amount`) > 0) {
+        throw new ReviewRequired("Conflicting insured/uninsured facts for one beneficiary");
+      }
+    }
+  }
   return flag(senior && uninsured);
 }
 export function checkupAllowance(rules: readonly ValidatedRule[], input: RulesInput): Result {
@@ -26,7 +33,6 @@ export function healthAllowance(rules: readonly ValidatedRule[], input: RulesInp
   const buckets = new Map<HealthCategory, { premium: number[]; medical: number[]; checkup: number[]; seniorInsured: boolean }>();
   buckets.set("self_family", { premium: [], medical: [], checkup: [], seniorInsured: false });
   buckets.set("parents", { premium: [], medical: [], checkup: [], seniorInsured: false });
-  const insured = new Set(payments.filter((payment) => payment.kind?.value === "insurance").map((payment) => payment.beneficiaryId));
   for (const payment of payments) {
     const path = `sec126.payments.${payment.id}`;
     const amount = value(payment.amount, `${path}.amount`);
@@ -40,9 +46,7 @@ export function healthAllowance(rules: readonly ValidatedRule[], input: RulesInp
     if (!eligible || !scheme || (kind !== "checkup" && mode === "cash")) continue;
     const bucket = buckets.get(category)!;
     if (kind === "medical") {
-      const uninsured = value(payment.beneficiaryUninsured, `${path}.beneficiaryUninsured`);
-      if (uninsured && insured.has(payment.beneficiaryId)) throw new ReviewRequired("Conflicting insurance status");
-      if (senior && uninsured) bucket.medical.push(amount);
+      if (medicalEligibility(payment, payments).status === "satisfied") bucket.medical.push(amount);
     } else if (kind === "checkup") bucket.checkup.push(amount);
     else {
       bucket.premium.push(amount);
@@ -58,13 +62,18 @@ export function healthAllowance(rules: readonly ValidatedRule[], input: RulesInp
     return { base, checkup: sum(bucket.checkup), room };
   });
   const checkupTotal = sum(categories.map((category) => category.checkup));
-  const checkupRoom = sum(categories.map((category) => Math.min(category.checkup, category.room)));
-  const checkups = Math.min(checkupCfg.aggregate_checkup_limit_paise, checkupRoom);
-  // If different allocations can change the result, do not silently choose one.
-  if (checkupTotal > checkupCfg.aggregate_checkup_limit_paise && categories.every((category) => category.checkup > 0) &&
-      categories.some((category) => category.room < Math.min(category.checkup, checkupCfg.aggregate_checkup_limit_paise))) {
-    throw new ReviewRequired("Ambiguous check-up allocation");
-  }
+  const capped = Math.min(checkupCfg.aggregate_checkup_limit_paise, checkupTotal);
+  const [family, parents] = categories;
+  // Allocate a capped total between the two categories only if every legal
+  // allocation produces the same result. This piecewise-linear function has
+  // extrema at the interval ends or its two room breakpoints; no paise iteration.
+  const lower = Math.max(0, capped - parents!.checkup);
+  const upper = Math.min(family!.checkup, capped);
+  const clamp = (amount: number) => Math.max(lower, Math.min(upper, amount));
+  const contributions = [lower, upper, clamp(family!.room), clamp(capped - parents!.room)]
+    .map((familyAllocation) => Math.min(familyAllocation, family!.room) + Math.min(capped - familyAllocation, parents!.room));
+  if (Math.min(...contributions) !== Math.max(...contributions)) throw new ReviewRequired("Ambiguous check-up allocation");
+  const checkups = contributions[0]!;
   const allowed = Math.min(cfg.maximum_combined_paise, sum([...categories.map((category) => category.base), checkups]));
   return allowance(claim, allowed);
 }
