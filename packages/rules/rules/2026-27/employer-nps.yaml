@@ -1,0 +1,20 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: employer-nps.cap
+    section: "Income-tax Act 2025, section 124(1)-(2), (13)(b); section 202(2)"
+    category: employer-nps
+    regimes: [old, new]
+    required_facts: [employerNps.salary, employerNps.employer, employerNps.contribution, employerNps.notifiedScheme, regime, claims]
+    check:
+      operation: employer_nps_cap
+      description: "Limit the deduction to actual employer contribution, the declared claim and the relevant percentage of section 124 salary. Old regime: Central/State Government 14%, other employers 10%. New regime: all employers 14%. Salary includes qualifying DA, excludes other allowances/perquisites. Do not combine employee NPS. A fractional-paise percentage needs review until rounding is sourced."
+      parameters: {old_other_percent: 10, old_government_percent: 14, new_all_percent: 14}
+    severity: warning
+    message: "Employer NPS must fit the applicable 10% or 14% salary ceiling."
+    fix: "Confirm employer type, qualifying salary, notified scheme and actual employer contribution, then review excess."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=185
+    tax_years: ["2026-27"]

@@ -1,0 +1,62 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: sec126.category-limits
+    section: "Income-tax Act 2025, section 126(2)-(8) and (10)"
+    category: sec126
+    regimes: [old]
+    required_facts: [sec126.payments, claims]
+    check:
+      operation: health_category_caps
+      description: "Separate self/spouse/dependent children from parents. Insurance/check-up limit is 2500000 paise per category, 5000000 if insurance covers a qualifying senior citizen in that category. Eligible uninsured-senior medical spend fits inside the respective 5000000 overall category ceiling, never above it. Check-up-only senior status does not raise the insurance ceiling. Apply global check-up cap, payment-mode and beneficiary/scheme checks first. Unknown facts or unconfirmed multi-year allocation prevent final allowance."
+      parameters: {normal_paise: 2500000, senior_paise: 5000000, maximum_combined_paise: 10000000}
+    severity: warning
+    message: "Section 126 uses separate family and parents ceilings, with conditional senior-citizen limits."
+    fix: "Confirm beneficiaries, senior-insured status and eligible tax-year payments, then review each category."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=186
+    tax_years: ["2026-27"]
+  - id: sec126.checkup-cap
+    section: "Income-tax Act 2025, section 126(2)-(4)"
+    category: sec126
+    regimes: [old]
+    required_facts: [sec126.payments]
+    check:
+      operation: health_checkup_cap
+      description: "Preventive check-ups have one combined 500000-paise sublimit across family and parents, inside category limits, not on top. If allocating the capped check-up amount between full categories affects the result and is not confirmed, require review rather than invent an allocation."
+      parameters: {aggregate_checkup_limit_paise: 500000, additional_to_category_limit: false}
+    severity: warning
+    message: "Preventive check-ups share a Rs 5,000 sublimit within section 126 ceilings."
+    fix: "Review the combined check-up amount and category allocation without adding an extra allowance."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=186
+    tax_years: ["2026-27"]
+  - id: sec126.payment-mode
+    section: "Income-tax Act 2025, section 126(9)"
+    category: sec126
+    regimes: [old]
+    required_facts: [sec126.payments]
+    check:
+      operation: health_payment_mode
+      description: "Cash is allowed for preventive check-ups only. Exclude cash insurance, CGHS and medical spend. A missing mode is unknown, not non-cash."
+      parameters: {cash_allowed_kinds: [checkup]}
+    severity: blocker
+    message: "Payments other than preventive check-ups must be non-cash for section 126."
+    fix: "Confirm the actual payment method; exclude ineligible cash payments rather than relabelling them."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=186
+    tax_years: ["2026-27"]
+  - id: sec126.medical-eligibility
+    section: "Income-tax Act 2025, section 126(2)(c)-(d), (4) and (7)"
+    category: sec126
+    regimes: [old]
+    required_facts: [sec126.payments]
+    check:
+      operation: health_medical_eligibility
+      description: "Medical expenditure qualifies only for an uninsured senior citizen and must share that category's ceiling. Insurance for a different beneficiary does not itself exclude the uninsured senior. Conflicting insured/uninsured facts for one beneficiary need review."
+      parameters: {medical_limit_paise: 5000000}
+    severity: warning
+    message: "Medical expenditure requires an uninsured senior citizen and shares the category ceiling."
+    fix: "Confirm the beneficiary's senior-citizen and insurance status; exclude non-qualifying medical expenditure."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=186
+    tax_years: ["2026-27"]

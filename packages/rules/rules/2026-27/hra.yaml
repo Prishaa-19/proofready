@@ -1,0 +1,81 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: hra.exemption
+    section: "Income-tax Act 2025, section 11, Schedule III Sl. No. 11; Rules 2026, rule 279"
+    category: hra
+    regimes: [old]
+    required_facts: [hra.periods, claims]
+    check:
+      operation: hra_exemption
+      description: "For each non-overlapping occupied month, take max(0, least of actual HRA, rent paid less 10% of Rule 279 salary, city percentage of that same period's salary). Sum monthly results and never exceed the declared claim. No exemption for own accommodation or no rent. Salary includes only qualifying DA, not other allowances or perquisites. Missing period facts need information. Fractional-paise results need review, not invented rounding."
+      parameters:
+        rent_salary_percent: 10
+        metro_percent: 50
+        other_percent: 40
+        metro_cities: [Mumbai, Kolkata, Delhi, Chennai, Hyderabad, Pune, Ahmedabad, Bengaluru]
+        minimum_paise: 0
+    severity: warning
+    message: "The HRA claim must fit the Rule 279 period-by-period least-of-three exemption."
+    fix: "Confirm each period's salary, HRA, rent, residential city and occupancy; review any excess."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf
+    tax_years: ["2026-27"]
+  - id: hra.landlord-pan
+    section: "Income-tax Act 2025, section 392(5)(b); Rules 2026, rule 205 and Form 124 note 3"
+    category: hra
+    regimes: [old]
+    required_facts: [hra.annualRentPaid, hra.landlords]
+    check:
+      operation: landlord_pan
+      description: "When total annual rent is strictly above 10000000 paise, require confirmed PAN presence and validity for every landlord. At the threshold or below, no PAN gap. Read flags only, never PAN text."
+      parameters: {annual_rent_threshold_paise: 10000000, comparison: strictly_greater_than}
+    severity: blocker
+    message: "Landlord PAN is needed when annual rent exceeds Rs 1,00,000."
+    fix: "Obtain the landlord PAN and confirm its presence and validity through the secure application flow."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]
+  - id: hra.monthly-proofs
+    section: "Income-tax Act 2025, section 392(5)(b); Rules 2026, rule 205; ProofReady readiness check"
+    category: hra
+    regimes: [old]
+    required_facts: [hra.periods]
+    check:
+      operation: monthly_evidence
+      description: "Every claimed occupied month needs a confirmed rent receipt OR payment proof. This is a product readiness check based on the evidence requirement, not a promise of employer acceptance or a separate statutory monthly form. Unknown evidence flags need information."
+      parameters: {accepted_any_of: [receiptPresent, paymentProofPresent]}
+    severity: warning
+    message: "A claimed rent month has no confirmed receipt or payment proof."
+    fix: "Attach and confirm evidence for that month; never generate a receipt for a payment that did not happen."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]
+  - id: hra.landlord-relationship
+    section: "Income-tax Act 2025, section 392(5)(b); Rules 2026, rule 205 and Form 124"
+    category: hra
+    regimes: [old]
+    required_facts: [hra.landlords]
+    check:
+      operation: landlord_relationship
+      description: "Require a confirmed relationship for every landlord, including an explicit none. A family relationship alone does not deny HRA. Never request Aadhaar."
+      parameters: {unrelated_value: none}
+    severity: warning
+    message: "Record whether you have a relationship with each landlord."
+    fix: "Confirm the relationship, or explicitly select none; do not provide Aadhaar."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]
+  - id: hra.rent-agreement
+    section: "Income-tax Act 2025, section 392(5)(b); Rules 2026, rule 205 and Form 124 annexures"
+    category: hra
+    regimes: [old]
+    required_facts: [hra.rentAgreementPresent]
+    check:
+      operation: rent_agreement
+      description: "Flag a missing rent agreement as an evidence gap; it is not a mathematical change to the Rule 279 exemption."
+      parameters: {}
+    severity: warning
+    message: "The rent agreement is missing from the proof pack."
+    fix: "Add and confirm the rent agreement."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]

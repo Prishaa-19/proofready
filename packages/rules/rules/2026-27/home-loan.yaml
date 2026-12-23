@@ -1,0 +1,34 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: home-loan.self-occupied-limit
+    section: "Income-tax Act 2025, sections 21(6) and 22(1)(b)-(c), (2) and (5)"
+    category: home-loan
+    regimes: [old]
+    required_facts: [homeLoan.loans, claims]
+    check:
+      operation: self_occupied_interest
+      description: "For qualifying self-occupied acquisition/construction completed within five years from the end of the borrowing tax year and with a lender certificate, cap at 20000000 paise. Otherwise confirmed fallback cases are capped at 3000000 paise. Unknown certificate/completion facts need information, not an assumed fallback. Include only the eligible confirmed one-fifth pre-completion instalment. Aggregate properties, applying each relevant cap and never exceeding 20000000 overall. Let-out property is outside this check, not automatically a 30000-rupee case."
+      parameters: {higher_limit_paise: 20000000, fallback_limit_paise: 3000000, completion_years_after_borrowing_year: 5, pre_completion_instalments: 5}
+    severity: warning
+    message: "Self-occupied interest is subject to the qualifying Rs 2,00,000 limit or Rs 30,000 fallback."
+    fix: "Confirm purpose, dates, interest instalments and certificate; review the aggregate self-occupied claim."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=53
+    tax_years: ["2026-27"]
+  - id: home-loan.lender-certificate
+    section: "Income-tax Act 2025, section 22(2)(a)(ii), (4); Rules 2026, rule 205"
+    category: home-loan
+    regimes: [old]
+    required_facts: [homeLoan.loans]
+    check:
+      operation: lender_certificate
+      description: "Flag an absent lender interest certificate separately from calculating a confirmed fallback. An unknown certificate status needs information."
+      parameters: {}
+    severity: warning
+    message: "The lender interest certificate is missing or unconfirmed."
+    fix: "Obtain and confirm the lender's certificate before presenting the higher-limit proof pack as ready."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=53
+    tax_years: ["2026-27"]
