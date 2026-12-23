@@ -10,7 +10,7 @@ export function getSecretKey() {
   return key;
 }
 
-export function purposeKey(purpose: "document-wrapping-v1" | "magic-link-limits-v1" | "landlord-pan-v1") {
+export function purposeKey(purpose: "document-wrapping-v1" | "magic-link-limits-v1" | "landlord-pan-v1" | "extraction-text-v1" | "extracted-pan-v1") {
   const configured: unknown = Reflect.get(env, "PAN_ENCRYPTION_KEY");
   if (typeof configured !== "string") throw new Error("Server encryption configuration is incomplete.");
   const master = Buffer.from(configured, "base64");

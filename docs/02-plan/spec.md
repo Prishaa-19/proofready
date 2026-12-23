@@ -94,7 +94,7 @@ No declaration field requests Aadhaar. Amounts use INR; the form accepts zero wh
 
 1. The user chooses a claim category and selects a PDF, JPEG or PNG file. The upload instructions ask for an Aadhaar-free, readable copy.
 2. A local check inspects the selected file before transmission. A file with suspected Aadhaar, or one that cannot be checked, is blocked; the user supplies an externally redacted copy or continues with manual data entry. P0 does not provide a redaction editor.
-3. File type, size and page limits are checked. Unsupported, encrypted/password-protected or unreadable documents receive an actionable error without retaining the rejected file.
+3. File type, size and page limits are checked. PR #4 amendment: protected PDFs ask for the password in the browser for local privacy inspection, then use it once in the authenticated server text-reading request, never storing/logging it. Wrong passwords and unsupported or unreadable documents receive an actionable replacement/manual-entry error. Earlier blanket rejection wording is superseded by this explicit request and ADR 0003.
 4. The accepted copy is stored privately, assigned to the selected user/year and processed for text or OCR. The UI shows processing, completion or failure.
 5. The user checks document type, tax year and claim association. Blurry scans offer replacement or manual entry.
 6. Successful processing opens field review. Retrying a job does not create duplicate evidence or duplicate claims.

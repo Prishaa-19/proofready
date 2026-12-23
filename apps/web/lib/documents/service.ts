@@ -8,7 +8,7 @@ import { extensions, MAX_PROOF_BYTES, mimeSchema, sniffProofType, uploadSchema }
 
 const unavailable = { ok: false as const, message: "That document is unavailable. Please try again." };
 
-async function ownedDocument(documentId: unknown, session: Awaited<ReturnType<typeof requireSession>>) {
+export async function ownedDocument(documentId: unknown, session: Awaited<ReturnType<typeof requireSession>>) {
   const id = z.uuid().parse(documentId);
   const result = await session.supabase.from("documents").select("*")
     .eq("id", id).eq("user_id", session.userId).maybeSingle();

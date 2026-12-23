@@ -176,6 +176,9 @@ export type Database = {
       }
       documents: {
         Row: {
+          text_envelope: Json | null
+          extraction_run_id: string | null
+          extraction_completed_at: string | null
           ai_consent: Json | null
           classification_confirmed_at: string | null
           content_digest: string
@@ -208,6 +211,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          text_envelope?: Json | null
+          extraction_run_id?: string | null
+          extraction_completed_at?: string | null
           ai_consent?: Json | null
           classification_confirmed_at?: string | null
           content_digest: string
@@ -239,6 +245,9 @@ export type Database = {
           user_id: string
         }
         Update: {
+          text_envelope?: Json | null
+          extraction_run_id?: string | null
+          extraction_completed_at?: string | null
           ai_consent?: Json | null
           classification_confirmed_at?: string | null
           content_digest?: string
@@ -962,6 +971,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      begin_document_extraction: {
+        Args: { p_document_id: string; p_revision: number; p_digest: string; p_ai: boolean }
+        Returns: string
+      }
+      finish_document_extraction: {
+        Args: { p_document_id: string; p_revision: number; p_run: string; p_fields: Json; p_text: Json; p_method: string; p_model: string | null; p_pages: number }
+        Returns: boolean
+      }
+      confirm_document_field: {
+        Args: { p_field_id: string; p_revision: number; p_value: Json; p_amount: number | null; p_keep: boolean }
+        Returns: string
+      }
       complete_onboarding: {
         Args: { selected_regime: string; selected_year?: string }
         Returns: string

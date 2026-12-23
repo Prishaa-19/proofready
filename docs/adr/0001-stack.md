@@ -19,6 +19,7 @@ The stack must support scans and photos while respecting [ADR 0003](0003-privacy
 | PDF reading | pdf.js for embedded text, page positions, previews and rendering scanned PDF pages for local OCR. |
 | Scans and photos | Local OCR in a browser worker, using Tesseract.js on images or pages rendered by pdf.js. Its text becomes the input to the same field-extraction flow as text PDFs. |
 | AI field extraction | OpenAI API Structured Outputs with a strict schema. The server sends the user-approved, minimised text and validates the response before saving unconfirmed suggestions. |
+| Offline field extraction | PR #4: `RuleExtractor` is the default, with anchored receipt labels/regex, explicit unknowns and the same per-type schema as optional `OpenAIExtractor`. English local OCR supplies text for images and almost-textless pages. |
 | Generated PDFs | pdf-lib for rent receipts and the Form 124 preparation summary. |
 | Calendar reminders | Downloadable .ics files with stable event identifiers and explicit time zones. |
 | Tests | Vitest for schemas, rules, amounts and application logic; Playwright for browser flows, isolation, consent and download behaviour. |
@@ -39,6 +40,8 @@ This supersedes the previous S3-presigning/60-second-upload decision. Supabase's
 Use foreground Responses API requests with Structured Outputs and `store: false`; do not create persistent AI conversations or upload evidence to the OpenAI Files API. Handle refusal, incomplete output, timeout and validation failure as extraction failures with retry/manual entry. Schema compliance does not establish factual correctness: every suggested field still requires individual user confirmation. The model identifier and schema/prompt version are configuration recorded with extraction metadata. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
 
 Text sent to the AI excludes PAN, Aadhaar, passwords and unrelated names/contact details; replace identifiers with local placeholders where context is needed. Consequently, scanned-image support means local OCR followed by AI extraction from text, rather than transmitting page images. This resolves the image-input requirement within the text-only privacy decision.
+
+PR #4's explicit password request supersedes the earlier rejection of protected PDFs: inspect with the supplied password locally before upload, use it once for the authenticated PDF.js server text read, never persist/log it, and require re-entry on later reads. Preserve the original application-encrypted file; do not persist a decrypted PDF copy. Page text is retained application-encrypted for private masked preview and later statement matching. Statement interpretation remains deferred. Each proposed field has confidence and page (or an explicit unknown source) and must be individually confirmed; high confidence does not confer confirmation. Confirmation appends a field revision and uses a transaction against the current owned source. See [ADR 0003](0003-privacy.md) for the amended privacy boundary.
 
 Use [pdf-lib](https://pdf-lib.js.org/) for generated documents; creating the proof ZIP is a separate archive operation, not a pdf-lib capability. An .ics download does not deliver reminder emails. P1 email reminders additionally need a transactional mail adapter and durable dispatch/retry processing before release.
 

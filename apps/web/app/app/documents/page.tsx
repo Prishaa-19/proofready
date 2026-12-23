@@ -1,4 +1,5 @@
 import { currentWorkspace } from "@/lib/declarations/service";
+import Link from "next/link";
 import { cleanupDocumentUploads } from "./actions";
 import { documentKinds } from "@/lib/documents/validation";
 import { DocumentButtons, UploadForm } from "./document-controls";
@@ -16,6 +17,7 @@ export default async function DocumentsPage() {
       <p className="font-semibold">{documentKinds[document.kind as keyof typeof documentKinds] ?? "Proof document"}</p>
       <p>Added {new Date(document.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} · {document.status === "deleting" ? "Deleted — reservation kept until upload URL expiry" : document.status.replaceAll("_", " ")}</p>
       <DocumentButtons id={document.id} mime={document.mime_type} downloadable={Boolean(document.uploaded_at) && ["uploaded", "awaiting_consent", "extracting", "needs_review", "ready"].includes(document.status)} />
+      {document.uploaded_at && !["failed", "deleting", "pending_upload"].includes(document.status) && <Link className="mt-3 inline-block underline" href={`/app/documents/${document.id}/review`}>Read and confirm</Link>}
     </li>)}</ul>
   </section>;
 }

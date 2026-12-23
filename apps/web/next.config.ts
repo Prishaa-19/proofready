@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   // Auth callback URLs and Server Action arguments must not enter development logs.
   logging: false,
   experimental: {
