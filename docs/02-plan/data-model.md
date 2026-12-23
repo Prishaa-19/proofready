@@ -78,6 +78,8 @@ One row per claim item or occupation period, with multiple items allowed within 
 | `category` | text | `hra`, `section_123`, `section_126`, `home_loan_interest`, `lta` or `employer_nps`. |
 | `label` | text | Short, sanitised user label. |
 | `declared_amount_paise` | bigint, nullable | User's intended amount; non-negative. Draft values are not engine inputs. |
+| `monthly_rent_paise` | bigint, nullable | HRA monthly rent; whole paise, no monetary values in JSON. |
+| `salary_paise` | bigint, nullable | Section 124 qualifying salary for employer NPS; whole paise. |
 | `period_start`, `period_end` | date, nullable | Occupation/payment/claim period; validate appropriate category boundaries. |
 | `landlord_id` | uuid, nullable | Composite FK to a landlord of the same owner/year; only for HRA. |
 | `details` | jsonb | Category schema for non-monetary facts: city, employer type, payment mode, relationship, policy/journey/completion dates, etc. No raw PAN or free-form financial payload. |
@@ -91,6 +93,8 @@ One row per claim item or occupation period, with multiple items allowed within 
 | `updated_at` | timestamptz | Last declaration change. |
 
 The adapter obtains individual confirmed manual values from `extracted_fields`; it never passes `details` or the draft amount directly to rules. HRA salary components, insurance subamounts and other monetary components each use amount fields there. The same document may appear in several evidence lists; its amounts are not automatically summed more than once.
+
+PR #3 adds the two typed draft components above, caps them at JavaScript's safe integer range and restricts them to their corresponding categories. The server derives HRA metro classification from the Rule 279 city list; it accepts no caller-supplied metro flag. Edits use optimistic revisions, clear declaration confirmation and invalidate dependent confirmed fields/rule runs. Draft health items record beneficiary, senior status, payment kind/mode; LTA records each journey separately. No calculation or declaration save implicitly confirms a tax fact.
 
 ## 4. landlords
 
