@@ -10,7 +10,9 @@ The [specification](../02-plan/spec.md) requires reproducible checks, actionable
 
 ## Decision
 
-Store tax rules as versioned YAML files per tax year under `packages/rules`. The initial draft uses `packages/rules/rules/2026-27/` with eight area files: `regime.yaml`, `hra.yaml`, `sec123.yaml`, `sec126.yaml`, `home-loan.yaml`, `lta.yaml`, `employer-nps.yaml` and `proofs.yaml`. All files share the same version, schema version and period. This supersedes the originally planned single `tax-years/2026-27/v1.yaml` layout. The failing-first contract adds data, types and tests only; no evaluator is implemented.
+Store tax rules as versioned YAML files per tax year under `packages/rules`. The initial draft uses `packages/rules/rules/2026-27/` with eight area files: `regime.yaml`, `hra.yaml`, `sec123.yaml`, `sec126.yaml`, `home-loan.yaml`, `lta.yaml`, `employer-nps.yaml` and `proofs.yaml`. All files share the same version, schema version and period. This supersedes the originally planned single `tax-years/2026-27/v1.yaml` layout. The original failing-first commit added data, types and tests; the subsequent implementation keeps that contract and its expectations unchanged.
+
+The package entry point loads local YAML eagerly through a separate startup adapter and fails loudly on invalid data or missing official source links. The evaluator itself remains I/O-free; consumers needing an I/O-free import use the `@proofready/rules/engine` subpath with a preloaded ruleset. Both startup and evaluation validate operation contracts and input boundaries with Zod.
 
 Validate parsed YAML with Zod before it can be used. The ruleset records its tax-year label, period, immutable version and schema version. Validate unique rule IDs, known fact paths and supported operations, integer monetary limits, regime applicability and required source URLs. An invalid or unsupported ruleset fails closed instead of falling back to another year's rules. [Zod documentation](https://zod.dev/).
 

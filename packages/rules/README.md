@@ -1,14 +1,19 @@
-# TY 2026-27 rules: intentional red phase
+# TY 2026-27 rules engine
 
 The eight YAML areas under `rules/2026-27/` share schema version 1 and ruleset
-version `1.0.0-draft`. They are not released or ready to calculate tax. Sources
+version `1.0.0-draft`. They remain a draft proof-readiness ruleset, not a complete tax calculator. Sources
 come from `docs/01-understand/rules-research.md`; checks are offline.
 
-`src/types.ts` defines the proposed contract. `evaluateRules` is only a throwing
-API placeholder so Vitest can collect and fail each behaviour test individually.
-There is **no engine implementation**, production YAML loader or rule evaluator.
-The test-only YAML adapter validates file shape with Zod; production validation
-of known facts, typed operation parameters and runtime inputs remains future work.
+`src/types.ts` defines the confirmed-input contract. The package entry point eagerly
+loads the eight local YAML files using `src/startup.ts`; Zod validation fails loudly
+on missing/invalid official sources, missing/duplicate rules, unknown operations or
+facts, invalid typed parameters and wrong regime/category contracts.
+
+`evaluateRules(rules202627, confirmedInput)` validates the supplied ruleset and facts
+before dispatching allowlisted operations. The evaluator in `src/engine.ts` has no
+file, network or database access and no ambient clock. Import `@proofready/rules/engine`
+for this I/O-free entry point with a preloaded ruleset; startup file loading is a
+separate local adapter. Neither entry point makes network/database calls.
 
 Run from the repository root:
 
@@ -17,9 +22,8 @@ pnpm --filter @proofready/rules test
 pnpm --filter @proofready/rules typecheck
 ```
 
-Behaviour tests must fail at the placeholder. Catalogue/schema and compile-time
-contract checks can pass. Do not skip or invert the behaviour assertions to make
-this red-phase commit green.
+The tests from the red-phase commit are unchanged and now pass against the real
+evaluator. Startup validation has additional table-driven tests.
 
 ## Contract conventions
 
@@ -28,8 +32,8 @@ this red-phase commit green.
   model suggestions, sessions or database handles enter this package.
 - Monetary inputs/results are non-negative safe integer paise. Fractions produced
   by percentage calculations require review until an applicable rounding rule is
-  sourced; never silently round. The future runtime must reject unsafe inputs and
-  unsafe intermediate sums.
+  sourced; never silently round. Runtime validation rejects unsafe inputs; BigInt
+  intermediates prevent precision loss and unrepresentable sums need review.
 - Emit one result per applicable rule/subject, including satisfied checks.
   `severity` is the rule's configured issue priority; `status` distinguishes a
   successful check from an unresolved issue. Context/aggregate subjects use the

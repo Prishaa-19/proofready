@@ -1,4 +1,4 @@
-/** Non-negative safe integers only; runtime validation is part of the future engine. */
+/** Non-negative safe integers only; enforced by the runtime input validator. */
 export type Paise = number;
 /** Calendar date, YYYY-MM-DD; no implicit timezone or ambient clock. */
 export type ISODate = string;
