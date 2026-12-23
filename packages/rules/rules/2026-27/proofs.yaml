@@ -1,0 +1,34 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: proofs.tax-year
+    section: "Income-tax Act 2025, sections 3, 123, 126 and 392(5)(b); Rules 2026, rule 205; ProofReady attribution check"
+    category: proofs
+    regimes: [old, new]
+    required_facts: [proofs, claims, regime]
+    check:
+      operation: proof_tax_year
+      description: "For applicable claims, check confirmed relevant event/payment dates inclusively inside 1 April 2026 to 31 March 2027. Do not reject a certificate merely because issued later. A prior-year event with a confirmed statutory allocation (multi-year premium or pre-completion interest) needs review, not blanket rejection; area rules establish the allowance. This is a readiness/attribution check, not a universal statutory document-issue deadline."
+      parameters: {period_start: "2026-04-01", period_end: "2027-03-31", date_basis: eventDate}
+    severity: warning
+    message: "Check that this evidence supports the selected tax year."
+    fix: "Confirm the relevant event/payment period or statutory allocation; replace misassigned evidence."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]
+  - id: proofs.shortfall
+    section: "Income-tax Act 2025, section 392(5)(b); Rules 2026, rule 205; ProofReady readiness comparison"
+    category: proofs
+    regimes: [old, new]
+    required_facts: [claims, regime]
+    check:
+      operation: proof_shortfall
+      description: "For each applicable claim compare confirmed declared and proved amounts exactly in paise. Proved below declared is a gap, including explicit zero proofs. Absent proved values need information, not zero. Proved is evidence support, not the statutory allowance; this check alone never calculates allowed. Suppress proof demands for new-regime excluded claims."
+      parameters: {tolerance_paise: 0}
+    severity: warning
+    message: "The confirmed evidence amount is below the declaration."
+    fix: "Add and confirm missing evidence or revise the declaration to the amount actually supported."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf#page=719
+    tax_years: ["2026-27"]

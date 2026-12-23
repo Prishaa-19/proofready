@@ -1,0 +1,48 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: sec123.cap
+    section: "Income-tax Act 2025, section 123 and Schedule XV"
+    category: sec123
+    regimes: [old]
+    required_facts: [sec123.investments, claims]
+    check:
+      operation: investment_cap
+      description: "Cap the aggregate of distinct, confirmed eligible Schedule XV payments at 15000000 paise and the declared claim. Flag excess proved or declared amounts; unknown eligibility prevents a final allowance."
+      parameters: {limit_paise: 15000000}
+    severity: warning
+    message: "Section 123 has an aggregate Rs 1,50,000 ceiling."
+    fix: "Review qualifying amounts and reduce any claim above the aggregate limit."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=184
+    tax_years: ["2026-27"]
+  - id: sec123.eligibility
+    section: "Income-tax Act 2025, section 123 and Schedule XV"
+    category: sec123
+    regimes: [old]
+    required_facts: [sec123.investments]
+    check:
+      operation: investment_eligibility
+      description: "Use only payments whose Schedule XV eligibility conditions the user confirmed. Missing eligibility needs information; false eligibility is excluded. A familiar scheme name alone is insufficient."
+      parameters: {}
+    severity: warning
+    message: "A payment's Schedule XV eligibility has not been established."
+    fix: "Check the cited scheme-specific conditions and confirm eligibility or exclude the payment."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=184
+    tax_years: ["2026-27"]
+  - id: sec123.distinct-evidence
+    section: "Income-tax Act 2025, section 123 and Schedule XV; ProofReady duplicate-evidence safeguard"
+    category: sec123
+    regimes: [old]
+    required_facts: [sec123.investments]
+    check:
+      operation: evidence_uniqueness
+      description: "The same evidence-backed investment cannot be counted twice. Duplicate evidence IDs require review and no final allowance until resolved."
+      parameters: {}
+    severity: blocker
+    message: "An investment's evidence is counted more than once."
+    fix: "Remove the duplicate investment or separate and confirm genuinely distinct evidence allocations."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=184
+    tax_years: ["2026-27"]

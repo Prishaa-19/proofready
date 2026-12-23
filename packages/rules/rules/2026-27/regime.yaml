@@ -1,0 +1,48 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: regime.input-contract
+    section: "Income-tax Act 2025, sections 3 and 202; confirmed-input product boundary"
+    category: regime
+    regimes: [old, new]
+    required_facts: [taxYear, regime, claims]
+    check:
+      operation: input_contract
+      description: "Require supported tax year and confirmed regime. Reject malformed dates, negative/fractional/unsafe paise, duplicate IDs and unconfirmed field envelopes without computing a claim. Missing facts stay unknown."
+      parameters: {supported_year: "2026-27", monetary_unit: paise, missing: needs_information, invalid: needs_review}
+    severity: blocker
+    message: "Confirm the tax year, regime and valid whole-paise facts before checking claims."
+    fix: "Confirm missing facts or correct invalid values; never import draft or stale extraction values."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=265
+    tax_years: ["2026-27"]
+  - id: regime.old-only
+    section: "Income-tax Act 2025, section 202(2)"
+    category: regime
+    regimes: [old, new]
+    required_facts: [regime, claims]
+    check:
+      operation: old_regime_only
+      description: "HRA, section 123, section 126, LTA and section 21(6) self-occupied interest are unavailable in the new regime. Suppress their downstream proof demands and allow zero for these claims; do not treat employer NPS as excluded."
+      parameters: {old_only_areas: [hra, sec123, sec126, home-loan, lta]}
+    severity: blocker
+    message: "This claim is available only under the old regime."
+    fix: "Review your confirmed regime and remove inapplicable claims; this tool does not recommend a regime."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=265
+    tax_years: ["2026-27"]
+  - id: regime.employer-nps
+    section: "Income-tax Act 2025, sections 124(1)-(2) and 202(2)"
+    category: regime
+    regimes: [old, new]
+    required_facts: [regime, claims]
+    check:
+      operation: both_regimes
+      description: "Retain employer NPS in both regimes; a separate section 124 check determines the salary-percentage ceiling. Availability alone does not establish the allowed amount."
+      parameters: {area: employer-nps}
+    severity: info
+    message: "Employer NPS remains available in both regimes, subject to section 124 conditions."
+    fix: "Confirm employer type, section 124 salary and the actual employer contribution."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf#page=265
+    tax_years: ["2026-27"]

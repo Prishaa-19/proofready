@@ -1,0 +1,48 @@
+tax_year: "2026-27"
+period_start: "2026-04-01"
+period_end: "2027-03-31"
+version: "1.0.0-draft"
+schema_version: 1
+rules:
+  - id: lta.journey-limit
+    section: "Income-tax Act 2025, section 11, Schedule III Sl. No. 8; Rules 2026, rule 278(2)-(4)"
+    category: lta
+    regimes: [old]
+    required_facts: [lta.journeys, lta.priorBlockUnused]
+    check:
+      operation: lta_journey_count
+      description: "At most two regular journeys in calendar 2026-29, using complete block history including January-March 2026. A confirmed eligible unused-prior-block first journey in calendar 2026 may be carried over and does not use either regular slot. A carryover outside 2026 or conflicting carryover facts needs review. Do not reset slots at a tax-year boundary."
+      parameters: {block_start: "2026-01-01", block_end: "2029-12-31", regular_journeys: 2, carryover_year: 2026}
+    severity: warning
+    message: "LTA ordinarily permits two journeys in the 2026-29 calendar block, with a conditional carryover."
+    fix: "Confirm complete block history and any prior-block carryover before claiming another journey."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf
+    tax_years: ["2026-27"]
+  - id: lta.travel-cost
+    section: "Income-tax Act 2025, section 11, Schedule III Sl. No. 8; Rules 2026, rule 278(1)"
+    category: lta
+    regimes: [old]
+    required_facts: [lta.journeys, lta.allowanceReceived, claims]
+    check:
+      operation: lta_travel_cost
+      description: "For eligible journeys in this tax year, allow only actual travel fare up to the confirmed applicable shortest-route fare cap and actual allowance/declaration. Exclude hotel, meals and sightseeing. Fare-cap basis must be supported; missing basis needs review, not an uncapped allowance. Journey-count and traveller checks must also pass."
+      parameters: {non_travel_allowed_paise: 0, fare_cap_required: true}
+    severity: warning
+    message: "LTA covers eligible travel fares, not hotels, meals or sightseeing."
+    fix: "Separate travel from other costs and confirm the prescribed route/class fare ceiling and allowance."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf
+    tax_years: ["2026-27"]
+  - id: lta.eligibility
+    section: "Income-tax Act 2025, section 11, Schedule III Sl. No. 8 and Note 2; Rules 2026, rule 278(1), (5)-(6)"
+    category: lta
+    regimes: [old]
+    required_facts: [lta.journeys]
+    check:
+      operation: lta_eligibility
+      description: "Require confirmed travel within India and eligible employee/family travellers, including dependency and surviving-child conditions/exceptions. Unknown eligibility is not a pass."
+      parameters: {within_india_only: true}
+    severity: blocker
+    message: "LTA requires qualifying travel within India and eligible travellers."
+    fix: "Confirm destination and traveller conditions or exclude ineligible travel."
+    source: https://www.incometaxindia.gov.in/documents/d/guest/en-notified-it-rules-2026-20-03-2026-pdf
+    tax_years: ["2026-27"]

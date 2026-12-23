@@ -10,7 +10,9 @@ The [specification](../02-plan/spec.md) requires reproducible checks, actionable
 
 ## Decision
 
-Store tax rules as versioned YAML files per tax year under `packages/rules`, initially using `packages/rules/tax-years/2026-27/v1.yaml`. This records the planned layout; creating the package, YAML files or engine is outside this documentation change.
+Store tax rules as versioned YAML files per tax year under `packages/rules`. The initial draft uses `packages/rules/rules/2026-27/` with eight area files: `regime.yaml`, `hra.yaml`, `sec123.yaml`, `sec126.yaml`, `home-loan.yaml`, `lta.yaml`, `employer-nps.yaml` and `proofs.yaml`. All files share the same version, schema version and period. This supersedes the originally planned single `tax-years/2026-27/v1.yaml` layout. The original failing-first commit added data, types and tests; the subsequent implementation keeps that contract and its expectations unchanged.
+
+The package entry point loads local YAML eagerly through a separate startup adapter and fails loudly on invalid data or missing official source links. The evaluator itself remains I/O-free; consumers needing an I/O-free import use the `@proofready/rules/engine` subpath with a preloaded ruleset. Both startup and evaluation validate operation contracts and input boundaries with Zod.
 
 Validate parsed YAML with Zod before it can be used. The ruleset records its tax-year label, period, immutable version and schema version. Validate unique rule IDs, known fact paths and supported operations, integer monetary limits, regime applicability and required source URLs. An invalid or unsupported ruleset fails closed instead of falling back to another year's rules. [Zod documentation](https://zod.dev/).
 
@@ -25,8 +27,9 @@ Every rule has the following contract:
 | `check` | An allowlisted operation and typed parameters, such as a cap, date condition or evidence requirement. |
 | `message` | Plain-language explanation of the result or problem. |
 | `fix` | The next action, such as confirming a field or adding a certificate; never an automatic alteration of a claim. |
-| `source_url` | HTTPS link to the official Act, Rules or CBDT source. Validate the host against approved official government domains, not a substring match. |
-| `source_reference` | Section/rule/schedule and paragraph identifying the supporting provision. |
+| `source` | HTTPS link to the official Act, Rules or CBDT source (the field originally called `source_url`). Validate the host against approved official government domains, not a substring match. |
+| `section` | New Act section and relevant rule/schedule/paragraph (the field originally called `source_reference`). |
+| `severity`, `tax_years` | Explicit issue priority (`blocker`, `warning`, `info`) and supported tax-year labels. |
 
 The engine is pure TypeScript. Its input is a validated ruleset plus a typed collection of values the user has confirmed; its output is a collection of findings. It performs no database, file, network or model calls and reads no ambient clock. Dates, regime, relevant periods and evidence associations needed by a check must be explicitly confirmed inputs. The persisted `rule_runs` layer supplies version and provenance metadata outside the engine.
 
