@@ -3,7 +3,10 @@ import { z } from "zod";
 export const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 export const extensions = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg" } as const;
 export const mimeSchema = z.enum(["application/pdf", "image/png", "image/jpeg"]);
-export const kindSchema = z.enum(["supporting_proof", "form_130", "ais", "form_168", "form_16", "form_26as"]);
+export const documentKinds = { rent_receipt: "Rent receipt", rent_agreement: "Rent agreement", insurance_premium: "Insurance premium receipt",
+  section_123_proof: "Section 123 proof (PPF, ELSS, LIC, tuition, etc.)", home_loan_certificate: "Home loan interest certificate",
+  lta_proof: "LTA travel proof", form_130: "Form 130 (current TY Form 16)", form_16: "Form 16 (legacy)", ais: "AIS", form_168: "Form 168 (current TY Form 26AS)", form_26as: "Form 26AS (legacy)", supporting_proof: "Other supporting proof" } as const;
+export const kindSchema = z.enum(Object.keys(documentKinds) as [keyof typeof documentKinds, ...(keyof typeof documentKinds)[]]);
 export function base64Bytes(length: number) {
   return z.string().max(256).refine((value) => {
     const decoded = Buffer.from(value, "base64");

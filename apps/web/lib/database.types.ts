@@ -85,6 +85,8 @@ export type Database = {
           confirmed_at: string | null
           created_at: string
           declared_amount_paise: number | null
+          monthly_rent_paise: number | null
+          salary_paise: number | null
           details: NonNullable<Json>
           evidence_document_ids: string[]
           id: string
@@ -107,6 +109,8 @@ export type Database = {
           confirmed_at?: string | null
           created_at?: string
           declared_amount_paise?: number | null
+          monthly_rent_paise?: number | null
+          salary_paise?: number | null
           details?: NonNullable<Json>
           evidence_document_ids?: string[]
           id?: string
@@ -128,6 +132,8 @@ export type Database = {
           confirmed_at?: string | null
           created_at?: string
           declared_amount_paise?: number | null
+          monthly_rent_paise?: number | null
+          salary_paise?: number | null
           details?: NonNullable<Json>
           evidence_document_ids?: string[]
           id?: string

@@ -17,7 +17,8 @@ describe("production startup and closed ruleset validation", () => {
     expect(() => validateRuleset({ ...rules202627, rules: [changed, ...rules.slice(1)] })).toThrow(/source/i);
   });
   it("fails at YAML load time, not just at evaluation, for a missing source", () => {
-    const malformed = { ...files, hra: files.hra.replace(/ {4}source:.*\n/g, "") };
+    const malformed = { ...files, hra: files.hra.replace(/ {4}source:[^\r\n]*\r?\n/g, "") };
+    expect(malformed.hra).not.toContain("    source:");
     expect(() => loadYamlRules(malformed)).toThrow(/source/);
   });
   it.each([

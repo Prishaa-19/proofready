@@ -42,12 +42,17 @@ export async function prepareDocumentUpload(input: unknown) {
       kind: data.kind, origin: "uploaded", display_name: "Proof document", storage_path: path,
       mime_type: data.mimeType, size_bytes: data.sizeBytes, content_digest: data.sha256, file_envelope: envelope,
       status: "pending_upload", upload_expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() });
-    if (pending.error) return unavailable;
+    if (pending.error) return pending.error.code === "23505" ? { ok: false as const, message: "This file is already reserved or uploaded in your tax year." } : unavailable;
     const signed = await service.storage.from("documents").createSignedUploadUrl(path, { upsert: false });
     if (signed.error || !signed.data) {
       await service.from("documents").delete().eq("id", id).eq("user_id", session.userId).eq("status", "pending_upload");
       return unavailable;
     }
+    // Record expiry AFTER signing, with clock/network margin. Cleanup must never
+    // remove a tombstone while the actual Storage bearer token is still live.
+    const deadline = await service.from("documents").update({ upload_expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000 + 60_000).toISOString() })
+      .eq("id", id).eq("user_id", session.userId).eq("status", "pending_upload").select("id").maybeSingle();
+    if (deadline.error || !deadline.data) return unavailable;
     return { ok: true as const, documentId: id, path, signedUrl: signed.data.signedUrl, expiresIn: 7200 as const };
   } catch { return unavailable; }
 }
@@ -101,4 +106,35 @@ export async function signDocumentDownload(documentId: unknown) {
         decryption: { algorithm: "AES-GCM" as const, key: key.toString("base64"), nonce: envelope.nonce, tag: envelope.tag } };
     } finally { key.fill(0); }
   } catch { return unavailable; }
+}
+
+export async function deleteDocument(documentId: unknown) {
+  const session = await requireSession();
+  try {
+    const row = await ownedDocument(documentId, session);
+    const service = createServiceClient();
+    // Revoke new downloads/finalisation before touching Storage. Keep a tombstone
+    // until the upload URL expires: an old upload token cannot resurrect access.
+    const changed = await service.from("documents").update({ status: "deleting", error_code: null })
+      .eq("id", row.id).eq("user_id", session.userId).select("id").maybeSingle();
+    if (changed.error || !changed.data) return unavailable;
+    const removed = await service.storage.from("documents").remove([row.storage_path]);
+    if (removed.error) return { ok: false as const, message: "Access revoked. Storage removal needs a retry; select Delete again." };
+    if (!row.upload_expires_at || Date.parse(row.upload_expires_at) <= Date.now()) {
+      const deleted = await service.from("documents").delete().eq("id", row.id).eq("user_id", session.userId).eq("status", "deleting");
+      if (deleted.error) return { ok: false as const, message: "File removed. Metadata cleanup needs a retry; select Delete again." };
+    }
+    return { ok: true as const, message: "Document deleted. Its reservation may remain until the old upload URL expires." };
+  } catch { return unavailable; }
+}
+
+/** Opportunistic owner-scoped cleanup; background account/retention jobs remain separate. */
+export async function purgeExpiredDocuments(taxYearId: string) {
+  const session = await requireSession();
+  const now = new Date().toISOString();
+  const expired = await session.supabase.from("documents").select("id")
+    .eq("user_id", session.userId).eq("tax_year_id", z.uuid().parse(taxYearId))
+    .in("status", ["pending_upload", "failed", "deleting"]).lt("upload_expires_at", now).limit(20);
+  if (expired.error) return;
+  for (const row of expired.data) await deleteDocument(row.id); // Re-authenticates, canonicalises, checks RLS again.
 }
