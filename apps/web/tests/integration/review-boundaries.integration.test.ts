@@ -40,6 +40,7 @@ describe.skipIf(!configured && Boolean(process.env.CI))("integration: review sec
   }
   function asOwner(value: TestOwner) { mocks.session.mockResolvedValue({ userId: value.id, supabase: value.client }); }
   function encryptedFixture() {
+    const pdf = Buffer.from(`%PDF-1.7\nSynthetic proof ${randomUUID()}\n%%EOF\n`);
     const key = randomBytes(32); const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, nonce);
     const body = Buffer.concat([cipher.update(pdf), cipher.final()]);

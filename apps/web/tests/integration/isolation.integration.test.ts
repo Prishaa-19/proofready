@@ -372,7 +372,10 @@ describe.skipIf(!credentialsPresent && Boolean(process.env.CI))("integration: ow
         assertAuthorizationDenied(await request("documents", "DELETE", userA, undefined, item.id), "Owner cannot bypass server document deletion");
         continue;
       }
-      const updated = await request(item.table, "PATCH", userA, item.patch, item.id);
+      // Declaration edits now invalidate dependent facts. A reconciliation must
+      // drop its stale fact references before it can be edited/recomputed.
+      const patch = item.table === "reconciliations" ? { ...item.patch, confirmed_field_ids: [] } : item.patch;
+      const updated = await request(item.table, "PATCH", userA, patch, item.id);
       expect(updated.ok, `Owner update failed for ${item.table}`).toBe(true);
       expect(Array.isArray(updated.payload) ? updated.payload.length : -1).toBe(1);
     }

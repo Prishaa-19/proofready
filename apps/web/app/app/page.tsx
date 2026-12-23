@@ -23,7 +23,8 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
         </>}
         <a href={info.source} target="_blank" rel="noopener noreferrer" className="mt-5 inline-block text-sm font-medium text-emerald-800 underline underline-offset-4">Official source: Income-tax Act, 2025, section 202(2)</a>
       </div>
-      <p className="mt-6 text-sm leading-6 text-slate-600">Declaration checks and document uploads are not available in this build. No tax advice or deduction calculation is provided.</p>
+      <p className="mt-6 text-sm leading-6 text-slate-600">Capture your employer declarations and collect private proofs. Declarations remain drafts until a separate field-confirmation flow; no tax advice or automatic deduction calculation is provided.</p>
+      <div className="mt-4 flex gap-4"><Link className="underline text-emerald-900" href="/app/declarations">Enter declarations</Link><Link className="underline text-emerald-900" href="/app/documents">My documents</Link></div>
       <Link href="/app/start" className="mt-5 inline-block font-medium text-emerald-800 underline underline-offset-4">Update tax year or regime</Link>
     </section>
   );

@@ -1,12 +1,12 @@
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prepareDocumentUpload, signDocumentDownload, verifyDocumentUpload } from "@/lib/documents/service";
+import { prepareDocumentUpload, signDocumentDownload, verifyDocumentUpload, deleteDocument } from "@/lib/documents/service";
 import { decryptProof, unwrapFileKey, wrapFileKey } from "@/lib/documents/encryption";
 import { MAX_PROOF_BYTES, sniffProofType } from "@/lib/documents/validation";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), userFrom: vi.fn(), service: vi.fn(),
   from: vi.fn(), insert: vi.fn(), update: vi.fn(), remove: vi.fn(), eq: vi.fn(), select: vi.fn(), single: vi.fn(),
-  signUpload: vi.fn(), signDownload: vi.fn(), download: vi.fn(), userSingle: vi.fn() }));
+  signUpload: vi.fn(), signDownload: vi.fn(), download: vi.fn(), userSingle: vi.fn(), storageRemove: vi.fn() }));
 vi.mock("@/lib/session", () => ({ requireSession: mocks.session }));
 vi.mock("@/lib/supabase/admin", () => ({ createServiceClient: mocks.service }));
 
@@ -47,8 +47,9 @@ beforeEach(() => {
   mocks.single.mockResolvedValue({ error: null, data: { id: documentId } });
   mocks.signUpload.mockResolvedValue({ error: null, data: { signedUrl: "https://storage.example/upload?synthetic" } });
   mocks.signDownload.mockResolvedValue({ error: null, data: { signedUrl: "https://storage.example/download?synthetic" } });
+  mocks.storageRemove.mockResolvedValue({ error: null });
   mocks.service.mockReturnValue({ from: mocks.from, storage: { from: () => ({ createSignedUploadUrl: mocks.signUpload,
-    createSignedUrl: mocks.signDownload, download: mocks.download }) } });
+    createSignedUrl: mocks.signDownload, download: mocks.download, remove: mocks.storageRemove }) } });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -135,5 +136,25 @@ describe("server-authorised encrypted document transport", () => {
     expect(sniffProofType(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]))).toBe("image/png");
     expect(sniffProofType(new Uint8Array([255, 216, 255, 224]))).toBe("image/jpeg");
     expect(sniffProofType(Buffer.from("not a PDF"))).toBeNull();
+  });
+  it("refuses duplicates without issuing another signed URL", async () => {
+    mocks.insert.mockResolvedValue({ error: { code: "23505" } });
+    expect((await prepareDocumentUpload(fixture().input)).ok).toBe(false);
+    expect(mocks.signUpload).not.toHaveBeenCalled();
+  });
+  it("rechecks ownership before privileged deletion and keeps live-token tombstones", async () => {
+    mocks.userSingle.mockResolvedValueOnce({ error: null, data: null });
+    expect((await deleteDocument(documentId)).ok).toBe(false); expect(mocks.service).not.toHaveBeenCalled();
+    const { row } = fixture(); mocks.userSingle.mockResolvedValue({ error: null, data: row });
+    expect((await deleteDocument(documentId)).ok).toBe(true);
+    expect(mocks.update).toHaveBeenCalledWith({ status: "deleting", error_code: null });
+    expect(mocks.storageRemove).toHaveBeenCalledWith([path]); expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.storageRemove.mock.invocationCallOrder[0]!);
+  });
+  it("retains a blocked row and reports a failed Storage removal honestly", async () => {
+    mocks.userSingle.mockResolvedValue({ error: null, data: fixture().row });
+    mocks.storageRemove.mockResolvedValue({ error: { message: "private details" } });
+    const result = await deleteDocument(documentId); expect(result.ok).toBe(false);
+    expect(result.message).not.toContain("private details"); expect(mocks.remove).not.toHaveBeenCalled();
   });
 });
