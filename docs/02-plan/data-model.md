@@ -147,6 +147,8 @@ Reject Aadhaar/password-protected or unscreenable files before upload; do not cr
 
 PR #1 review supersedes the initial document-write policy: owner SELECT remains under RLS, but INSERT/UPDATE/DELETE are server-only so verification cannot be forged. Added states `pending_upload` and `uploaded` distinguish a two-hour reservation from a verified transfer; neither confirms document classification or extracted fields. The server owns the canonical path, expected type/size/hash and wrapped file key. Downloads are signed for 60 seconds after ownership and verified-state checks.
 
+PR #3 adds uploaded kinds `rent_receipt`, `rent_agreement`, `insurance_premium`, `section_123_proof`, `home_loan_certificate` and `lta_proof`. A partial unique index enforces one active digest per owner/year, excluding failed/deleting reservations. `upload_expires_at` is recorded after signing plus a safety margin. Deletion retains a blocking tombstone until that deadline; the owner can explicitly clean expired pending/failed/deleting objects and metadata in batches. File dates in the current listing mean the labelled upload/creation date, not an inferred payment date.
+
 Infrastructure addition: `proofready_private.magic_link_requests` stores `id uuid`, `created_at timestamptz`, `email_hash text` and `ip_hash text`, with RLS and no anonymous/authenticated table grants. Only the service-role limiter RPC can consume the atomic 3/email/15-minute and 10/IP/hour sliding windows. Digests are keyed HMACs, not raw email/IP. This is not a twelfth user-owned tax-data table; it is private abuse-control infrastructure.
 
 ## 6. extracted_fields
