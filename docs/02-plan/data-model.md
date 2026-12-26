@@ -169,8 +169,7 @@ One revision of a typed fact, whether suggested from a document or entered manua
 | `declaration_id` | uuid, nullable | Associated claim item; null for standalone statement/workspace facts. |
 | `landlord_id` | uuid, nullable | Related landlord where applicable, in the same scope. |
 | `field_key` | text | Allowlisted semantic field such as declared amount, evidenced premium, rent period or employer NPS contribution; separates declared intent from evidence. |
-| `source_kind` | text | `manual`, `pdf_text` or `ocr_ai`; not a claim of correctness. |
-| `local_ocr` source kind | text enum member | PR #4 adds this value to `source_kind`, distinguishing offline OCR from AI extraction. No new column. |
+| `source_kind` | text | `manual`, `pdf_text`, `local_ocr` or `ocr_ai`; not a claim of correctness. PR #4 distinguishes offline OCR from AI extraction. |
 | `source_revision` | integer | Document/declaration/landlord/regime revision for this fact, selected by its field schema. |
 | `source_location` | jsonb, nullable | Page number/text offsets/bounding box or manual field path; no raw snippet. |
 | `value_type` | text | `amount_paise`, `text`, `date`, `boolean`, `integer` or `pan`. |
