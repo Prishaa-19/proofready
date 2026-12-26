@@ -6,6 +6,7 @@ import type { Database, Tables } from "../../lib/database.types";
 import { reportWorkspace, runReport, savedReport, saveReportFact, confirmDeclaration, markNotClaimed } from "../../lib/report/service";
 import { prepareDocumentUpload } from "../../lib/documents/service";
 import { startApplication } from "./http-helpers";
+import { reportDocumentFixture } from "../fixtures/report-document";
 const mocks = vi.hoisted(() => ({ session: vi.fn(), workspace: vi.fn() }));
 vi.mock("@/lib/session", () => ({ requireSession: mocks.session, getWorkspace: mocks.workspace }));
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""; const pub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? ""; const key = process.env.SUPABASE_SECRET_KEY ?? "";
@@ -74,8 +75,8 @@ describe.skipIf(!configured && Boolean(process.env.CI))("integration: gap report
     await a.client.rpc("complete_onboarding", { selected_regime: "new" }); await as(a); expect((await runReport()).ok).toBe(true); const { snapshot } = await reportWorkspace(); const saved = await savedReport(snapshot); expect(saved.report?.cards.map((row) => row.area)).toEqual(["employer-nps"]); expect(saved.report?.findings.some((row) => row.rule_id.startsWith("sec123.") || row.rule_id.startsWith("hra."))).toBe(false);
   });
   it("classifies only owned evidence through the server and records explicit non-claims", async () => {
-    const id = randomUUID(); const now = new Date().toISOString();
-    const inserted = await admin!.from("documents").insert({ id, user_id: a.id, tax_year_id: a.year.id, kind: "section_123_proof", origin: "uploaded", display_name: "SAMPLE metadata association", storage_path: `${a.id}/${a.year.id}/${id}.pdf`, mime_type: "application/pdf", size_bytes: 1, content_digest: randomUUID(), file_envelope: {}, status: "uploaded", uploaded_at: now });
+    const id = randomUUID();
+    const inserted = await admin!.from("documents").insert(reportDocumentFixture(a.id, a.year.id, id));
     expect(inserted.error).toBeNull();
     // Return A to old regime for its investment claim, then positively exercise
     // server-only document metadata writes (ordinary JWT writes remain revoked).
