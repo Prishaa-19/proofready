@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/copy-local-assets.mjs && next dev",
+    "dev": "pnpm --filter @proofready/rules build && node scripts/copy-local-assets.mjs && next dev",
     "build": "node scripts/copy-local-assets.mjs && next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run",
+    "typecheck": "pnpm --filter @proofready/rules build && next typegen && tsc --noEmit",
+    "test": "pnpm --filter @proofready/rules build && vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "seed:demo": "node scripts/init-demo-env.mjs && node --conditions=react-server --import tsx --env-file=.env.local scripts/seed-demo.ts"
+    "seed:demo": "pnpm --filter @proofready/rules build && node scripts/init-demo-env.mjs && node --conditions=react-server --import tsx --env-file=.env.local scripts/seed-demo.ts"
   },
   "dependencies": {
     "@proofready/extract": "workspace:*",
