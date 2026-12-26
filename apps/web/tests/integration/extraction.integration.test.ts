@@ -2,12 +2,12 @@ import { createCipheriv, createHash, randomBytes, randomUUID } from "node:crypto
 import { readFileSync } from "node:fs";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
-import { chromium } from "@playwright/test";
+import { chromium, type Browser } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RuleExtractor, type TextPage } from "@proofready/extract";
 import type { Database } from "../../lib/database.types";
 import { prepareDocumentUpload, verifyDocumentUpload, deleteDocument } from "../../lib/documents/service";
-import { extractDocument, readReview, confirmField, confirmedDocumentFields } from "../../lib/extraction/service";
+import { extractDocument, readReview, confirmField, confirmedDocumentFields, revokeDocumentAi } from "../../lib/extraction/service";
 import { CookieJar, startApplication } from "./http-helpers";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn() })); vi.mock("@/lib/session", () => ({ requireSession: mocks.session }));
@@ -78,11 +78,37 @@ describe.skipIf(!configured && Boolean(process.env.CI))("integration: extraction
     expect((await confirmedDocumentFields(receiptId)).length).toBe(6);
     const finished = await readReview(receiptId); expect(finished.fields.every((field) => field.confirmed)).toBe(true);
     expect(finished.document.revision).toBe(review.document.revision); // status transitions cannot stale confirmations
+    const pan = finished.fields.find((field) => field.key === "landlord_pan")!;
+    expect((await confirmField({ id: pan.id, revision: pan.revision, value: "PQRST5678U" })).ok).toBe(true);
+    const corrected = (await readReview(receiptId)).fields.find((field) => field.key === "landlord_pan")!;
+    expect(corrected.value).toBe("******678U");
+    expect((await confirmField({ id: corrected.id, revision: corrected.revision, value: "" })).ok).toBe(true);
+    expect((await readReview(receiptId)).fields.find((field) => field.key === "landlord_pan")?.value).toBe("******678U");
   });
   it("re-extraction invalidates confirmations; deletion prevents rules from seeing them", async () => {
     as(a); expect((await extract(receiptId)).ok).toBe(true); expect(await confirmedDocumentFields(receiptId)).toEqual([]);
     const fields = await readReview(receiptId); expect(fields.fields.every((field) => !field.confirmed)).toBe(true);
     expect((await deleteDocument(receiptId)).ok).toBe(true); expect(await confirmedDocumentFields(receiptId)).toEqual([]);
+    expect((await a.client.from("extracted_fields").select("id").eq("document_id", receiptId)).data).toEqual([]);
+  });
+  it("records consent safely, revokes future work and rejects a late generation", async () => {
+    const id = await upload("insurance-receipt.pdf", "insurance_premium"); as(a);
+    const doc = await a.client.from("documents").select("revision").eq("id", id).single(); if (!doc.data) throw new Error("Synthetic source missing.");
+    const started = await a.client.rpc("begin_document_extraction", { p_document_id: id, p_revision: doc.data.revision, p_digest: "0".repeat(64), p_ai: true }); expect(Boolean(started.error)).toBe(false);
+    if (!started.data) throw new Error("Synthetic generation missing.");
+    as(b); expect((await revokeDocumentAi(id)).ok).toBe(false);
+    as(a); expect((await revokeDocumentAi(id)).ok).toBe(true);
+    const late = await a.client.rpc("finish_document_extraction", { p_document_id: id, p_revision: doc.data.revision, p_run: started.data, p_fields: [], p_text: {}, p_method: "pdf_text", p_model: "synthetic-model", p_pages: 1 });
+    expect(late.error?.code).toBe("23514"); expect(late.error?.message).toBe("stale_or_invalid_extraction");
+    const audit = await a.client.from("audit_log").select("event_type,metadata").eq("entity_id", id).order("created_at");
+    expect(audit.data?.map((row) => row.event_type)).toEqual(["consent_granted", "consent_revoked"]);
+    expect(JSON.stringify(audit.data)).not.toContain("sample-password"); expect(JSON.stringify(audit.data)).not.toContain("ABCDE1234F");
+  });
+  it("rejects ordinary text identifier writes at the database boundary", async () => {
+    for (const value of ["ABCDE1234F", "1234 5678 9012", "आधार"]) {
+      const inserted = await a.client.from("extracted_fields").insert({ user_id: a.id, tax_year_id: a.year, field_key: "synthetic_text", source_kind: "manual", source_revision: 1, value_type: "text", suggested_value: value });
+      expect(inserted.error?.code).toBe("23514");
+    }
   });
   it("uses a PDF password once on the server and retains only encrypted statement text", async () => {
     const id = await upload("protected-sample.pdf", "ais"); as(a);
@@ -93,8 +119,9 @@ describe.skipIf(!configured && Boolean(process.env.CI))("integration: extraction
   });
   it("golden scanned image uses real local OCR and browser confirm controls", async () => {
     scanId = await upload("rent-receipt-scan.png", "rent_receipt", "image/png");
-    const app = await startApplication(); const browser = await chromium.launch({ ...(process.platform === "win32" ? { channel: "msedge" } : {}), headless: true });
+    const app = await startApplication(); let browser: Browser | undefined;
     try {
+      browser = await chromium.launch({ ...(process.platform === "win32" ? { channel: "msedge" } : {}), headless: true });
       const jar = new CookieJar(); const ssr = createServerClient<Database>(url, pub, { cookies: { getAll: () => jar.getAll(), setAll: (values) => values.forEach(({ name, value }) => jar.set(name, value)) } });
       if ((await ssr.auth.setSession({ access_token: a.session.access_token, refresh_token: a.session.refresh_token })).error) throw new Error("Synthetic browser sign-in failed.");
       const context = await browser.newContext(); await context.addCookies(jar.getAll().map(({ name, value }) => ({ name, value, url: app.origin, httpOnly: true, sameSite: "Lax" as const })));
@@ -121,6 +148,6 @@ describe.skipIf(!configured && Boolean(process.env.CI))("integration: extraction
       expect(await page.getByLabel("Rent paid (₹)", { exact: true }).inputValue()).toBe("20000.25");
       expect((await page.content()).includes("ABCDE1234F")).toBe(false);
       await context.close();
-    } finally { await browser.close(); await app.stop(); }
+    } finally { await browser?.close(); await app.stop(); }
   }, 180000);
 });

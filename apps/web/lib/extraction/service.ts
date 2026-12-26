@@ -12,8 +12,9 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import type { Json, Tables } from "@/lib/database.types";
 import { openText, sealPan, sealText } from "./encryption";
 const unavailable = { ok: false as const, message: "Document reading could not complete. Retry, enter a password if required, or use manual review." };
-const inputSchema = z.strictObject({ documentId: z.uuid(), revision: z.number().int().positive(), pages: pagesSchema, password: z.string().max(128).optional(), extractor: z.enum(["rules", "openai"]), consent: z.boolean() });
+const inputSchema = z.strictObject({ documentId: z.uuid(), revision: z.number().int().positive(), pages: pagesSchema, password: z.string().max(128).optional(), extractor: z.enum(["rules", "openai"]), consent: z.boolean(), approvedDigest: z.string().regex(/^[a-f0-9]{64}$/).optional() });
 const ready = (status: string) => ["uploaded", "needs_review", "ready", "awaiting_consent"].includes(status);
+export const canStartReading = (status: string, updatedAt: string, now = Date.now()) => ready(status) || (status === "extracting" && now - Date.parse(updatedAt) > 120000);
 export const aiConfigured = () => Boolean(Reflect.get(env, "OPENAI_API_KEY"));
 const context = (owner: string, year: string, document: string) => `${owner}/${year}/${document}`;
 const panContext = (row: Tables<"extracted_fields">) => `${context(row.user_id, row.tax_year_id, row.document_id!)}/${row.logical_field_id}`;
@@ -32,15 +33,15 @@ export async function readReview(documentId: string) {
   });
   let preview: TextPage[] = [];
   if (doc.text_envelope) { const text = openText(doc.text_envelope, context(session.userId, doc.tax_year_id, doc.id), "extraction-text-v1"); preview = pagesSchema.parse(JSON.parse(text)).map((page) => ({ ...page, text: maskPan(page.text) })); }
-  return { document: { id: doc.id, kind: doc.kind, mime: doc.mime_type, revision: doc.revision }, fields, preview, aiEnabled: aiConfigured() };
+  return { document: { id: doc.id, kind: doc.kind, mime: doc.mime_type, revision: doc.revision, aiConsentActive: Boolean(doc.ai_consent) }, fields, preview, aiEnabled: aiConfigured() };
 }
 export async function extractDocument(raw: unknown) {
   const session = await requireSession(); const parsed = inputSchema.safeParse(raw); if (!parsed.success) return unavailable;
   const input = parsed.data; let run: string | undefined;
   try {
-    const doc = await ownedDocument(input.documentId, session); if (!ready(doc.status) || doc.revision !== input.revision) return unavailable;
+    const doc = await ownedDocument(input.documentId, session); if (!canStartReading(doc.status, doc.updated_at) || doc.revision !== input.revision) return unavailable;
     const useAi = input.extractor === "openai" && Object.keys(specsFor(doc.kind)).length > 0;
-    if (useAi && (!input.consent || !aiConfigured())) return { ok: false as const, message: "AI requires configured access and your consent for this document." };
+    if (useAi && (!input.consent || !aiConfigured() || !input.approvedDigest)) return { ok: false as const, message: "AI requires configured access and approval of this document's text." };
     const stored = await createServiceClient().storage.from("documents").download(doc.storage_path);
     if (stored.error || !stored.data) return unavailable;
     const bytes = decryptProof(new Uint8Array(await stored.data.arrayBuffer()), doc.file_envelope, doc.storage_path);
@@ -56,11 +57,13 @@ export async function extractDocument(raw: unknown) {
     } finally { input.password = undefined; bytes.fill(0); }
     pages.forEach((page) => assertPrivateText(page.text));
     const digest = createHash("sha256").update(JSON.stringify(useAi ? minimizeAiText(doc.kind, pages) : pages)).digest("hex");
+    if (useAi && input.approvedDigest !== digest) return { ok: false as const, message: "The source text changed. Read it again and approve its current AI text preview." };
     const started = await session.supabase.rpc("begin_document_extraction", { p_document_id: doc.id, p_revision: doc.revision, p_digest: digest, p_ai: useAi });
     if (started.error || !started.data) return unavailable; run = started.data;
     // Recheck immediately before an external call, never rely on a render-time consent.
     const current = await ownedDocument(doc.id, session);
-    if (current.status !== "extracting" || current.extraction_run_id !== run || (useAi && !current.ai_consent)) return unavailable;
+    const consent = current.ai_consent && typeof current.ai_consent === "object" && !Array.isArray(current.ai_consent) ? current.ai_consent : null;
+    if (current.status !== "extracting" || current.extraction_run_id !== run || (useAi && (!consent || consent.text_digest !== digest || consent.document_revision !== doc.revision || consent.revoked_at))) return unavailable;
     const model = useAi ? String(Reflect.get(env, "OPENAI_MODEL") || "gpt-4o-mini") : null;
     const extractor = useAi ? new OpenAIExtractor({ apiKey: String(Reflect.get(env, "OPENAI_API_KEY")), consent: input.consent, model: model! }) : new RuleExtractor();
     const proposals = await extractor.extract(doc.kind, pages);
@@ -71,7 +74,8 @@ export async function extractDocument(raw: unknown) {
     });
     const saved = await session.supabase.rpc("finish_document_extraction", { p_document_id: doc.id, p_revision: doc.revision, p_run: run, p_fields: fields,
       p_text: sealText(JSON.stringify(pages), context(session.userId, doc.tax_year_id, doc.id), "extraction-text-v1"), p_method: pages.some((page) => page.method === "local_ocr") ? "local_ocr" : "pdf_text", p_model: model, p_pages: pages.length });
-    return saved.error || !saved.data ? unavailable : { ok: true as const, message: Object.keys(proposals).length ? "Suggestions saved. Confirm each field separately." : "Encrypted text saved. Statement interpretation is reserved for the next task." };
+    if (saved.error || !saved.data) throw new Error("extraction_commit_failed");
+    return { ok: true as const, message: Object.keys(proposals).length ? "Suggestions saved. Confirm each field separately." : "Encrypted text saved. Statement interpretation is reserved for the next task." };
   } catch (error) {
     if (run) { try { await createServiceClient().from("documents").update({ status: "uploaded", error_code: "extraction_failed" }).eq("id", input.documentId).eq("user_id", session.userId).eq("extraction_run_id", run).eq("status", "extracting"); } catch { /* Never log source/provider/password data. */ } }
     return error instanceof Error && error.message === "PDF_PASSWORD_REQUIRED" ? { ok: false as const, message: "Enter the correct PDF password and read again. It is not saved." } : unavailable;
@@ -100,4 +104,9 @@ export async function confirmedDocumentFields(documentId: string) {
     .eq("source_revision", doc.revision).is("superseded_at", null).is("invalidated_at", null);
   if (result.error) throw new Error("Confirmed values unavailable.");
   return result.data.map((row) => ({ id: row.id, key: row.field_key, type: row.value_type, amountPaise: row.confirmed_amount_paise, value: row.value_type === "pan" ? Boolean(row.confirmed_value) : row.confirmed_value }));
+}
+export async function revokeDocumentAi(documentId: unknown) {
+  const session = await requireSession(); const id = z.uuid().safeParse(documentId); if (!id.success) return unavailable;
+  const result = await session.supabase.rpc("revoke_document_ai", { p_document_id: id.data });
+  return result.error ? unavailable : { ok: true as const, message: "AI permission revoked. A request already sent to the provider cannot be recalled." };
 }

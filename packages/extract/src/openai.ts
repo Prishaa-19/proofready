@@ -1,18 +1,10 @@
 import { z } from "zod";
-import { assertPrivateText } from "./privacy";
+import { minimizeAiText } from "./minimize";
+export { minimizeAiText } from "./minimize";
 import { RuleExtractor, missingField } from "./rules";
-import { jsonSchemaFor, normalizeValue, pagesSchema, PROMPT_VERSION, schemaFor, specsFor, type Extractor, type Proposals, type TextPage } from "./schema";
+import { jsonSchemaFor, normalizeValue, PROMPT_VERSION, schemaFor, specsFor, type Extractor, type Proposals, type TextPage } from "./schema";
 
 export { PROMPT_VERSION };
-export function minimizeAiText(kind: string, rawPages: TextPage[]) {
-  const pages = pagesSchema.parse(rawPages); const specs = Object.values(specsFor(kind));
-  return pages.map((page) => {
-    assertPrivateText(page.text);
-    const text = page.text.split(/\r?\n/).filter((line) => specs.some((spec) => spec.labels.some((label) => new RegExp(`^(?:${label})\\s*[:=\\-]`, "i").test(line.trim()))))
-      .join("\n").replace(/[A-Z]{5}\d{4}[A-Z]/gi, "[PAN]").replace(/https?:\/\/\S+/gi, "[LINK]").replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi, "[EMAIL]");
-    return { ...page, text };
-  });
-}
 const responseSchema = z.object({ status: z.literal("completed"), output: z.array(z.object({ type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional() })) });
 export class OpenAIExtractor implements Extractor {
   constructor(private config: { apiKey: string; consent: boolean; model?: string; transport?: typeof fetch }) {}

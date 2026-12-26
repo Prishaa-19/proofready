@@ -971,6 +971,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      revoke_document_ai: { Args: { p_document_id: string }; Returns: boolean }
       begin_document_extraction: {
         Args: { p_document_id: string; p_revision: number; p_digest: string; p_ai: boolean }
         Returns: string

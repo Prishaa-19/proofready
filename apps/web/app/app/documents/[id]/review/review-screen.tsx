@@ -1,12 +1,12 @@
 "use client";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { maskPan, specsFor, type TextPage } from "@proofready/extract";
+import { maskPan, minimizeAiText, specsFor, type TextPage } from "@proofready/extract";
 import { readDocument } from "@proofready/extract/browser";
 import type { readReview } from "@/lib/extraction/service";
 import { createDocumentDownload } from "../../actions";
 import { decryptDownload } from "@/lib/documents/browser-crypto";
-import { extractProof, confirmProofField } from "./actions";
+import { extractProof, confirmProofField, revokeAi } from "./actions";
 type Data = Awaited<ReturnType<typeof readReview>>;
 const inputClass = "mt-1 block w-full rounded-md border border-slate-400 p-2";
 function Field({ field, kind }: { field: Data["fields"][number]; kind: string }) {
@@ -28,6 +28,7 @@ export function ReviewScreen({ data }: { data: Data }) {
   useEffect(() => () => request.current?.abort(), []);
   const preview = pages ?? data.preview; const specs = specsFor(data.document.kind);
   return <section className="space-y-6"><h1 className="text-3xl font-semibold">Read and confirm</h1>
+    <p>Document type: {data.document.kind.replaceAll("_", " ")} · Tax Year 2026–27</p>
     <p>Review every field separately. Suggestions, including high-confidence ones, are never tax facts until you confirm them. No “accept all” action.</p>
     <div className="space-y-4 rounded-xl border border-slate-300 bg-white p-5">
       <label className="block" htmlFor="pdf-password">PDF password (only if protected)<input id="pdf-password" ref={password} type="password" maxLength={128} autoComplete="off" className={inputClass} /></label>
@@ -48,11 +49,17 @@ export function ReviewScreen({ data }: { data: Data }) {
       {!data.aiEnabled && <p className="text-sm">No OpenAI key is configured. Rule-based extraction works without one.</p>}
       {method === "openai" && <><label className="flex gap-2"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span>Allow AI to read the text of this document</span></label>
         <p className="text-sm">Only relevant labelled text, with PAN masked, is sent to OpenAI. No images, PDFs or passwords. PAN is extracted locally. Application storage is disabled for the API request; provider abuse-monitoring retention may still apply. <a className="underline" href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">Provider data controls</a>. Consent is for this document reading only.</p></>}
+      {method === "openai" && pages && <details><summary>AI text for approval</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">{JSON.stringify(minimizeAiText(data.document.kind, pages), null, 2)}</pre></details>}
+      {data.document.aiConsentActive && <button disabled={pending} className="block underline" onClick={() => start(async () => { setMessage((await revokeAi(data.document.id)).message); setConsent(false); router.refresh(); })}>Revoke AI permission</button>}
       <button disabled={pending || !pages || (method === "openai" && !consent)} className="rounded-lg bg-emerald-800 px-4 py-2 text-white" onClick={() => start(async () => {
         if (!pages) return;
-        try { const result = await extractProof({ documentId: data.document.id, revision: data.document.revision, pages, password: password.current?.value || undefined, extractor: method, consent }); setMessage(result.message); if (result.ok) { setPages(null); router.refresh(); } }
+        try {
+          const digest = method === "openai" ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(minimizeAiText(data.document.kind, pages))))), (byte) => byte.toString(16).padStart(2, "0")).join("") : undefined;
+          const result = await extractProof({ documentId: data.document.id, revision: data.document.revision, pages, password: password.current?.value || undefined, extractor: method, consent, approvedDigest: digest }); setMessage(result.message); if (result.ok) { setPages(null); router.refresh(); }
+        }
         finally { if (password.current) password.current.value = ""; setConsent(false); }
       })}>{pending ? "Working…" : "Extract proposed fields"}</button>
+      <p className="text-sm">Extracting again supersedes previous suggestions and resets their confirmations, even if processing later fails. Stored historical values are not automatically reused.</p>
       <p role="status" aria-live="polite">{message}</p>
     </div>
     <div className="grid gap-6 md:grid-cols-2"><aside className="min-w-0 space-y-3"><h2 className="text-xl font-semibold">Text preview (PAN masked)</h2>
