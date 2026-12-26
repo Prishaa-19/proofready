@@ -5,7 +5,7 @@ import { DeclarationForm, DeleteDeclarationForm, LandlordForm, type DeclarationV
 export default async function DeclarationsPage() {
   const { supabase, userId, year } = await currentWorkspace();
   const [declarations, landlords] = await Promise.all([
-    supabase.from("declarations").select("id,revision,category,declared_amount_paise,monthly_rent_paise,salary_paise,period_start,period_end,landlord_id,details").eq("user_id", userId).eq("tax_year_id", year.id).order("created_at"),
+    supabase.from("declarations").select("id,revision,status,category,declared_amount_paise,monthly_rent_paise,salary_paise,period_start,period_end,landlord_id,details").eq("user_id", userId).eq("tax_year_id", year.id).order("created_at"),
     supabase.from("landlords").select("id,name,address,relationship,pan_last4,revision").eq("user_id", userId).eq("tax_year_id", year.id).order("created_at"),
   ]);
   if (declarations.error || landlords.error) throw new Error("Unable to load declarations. Please retry.");
@@ -18,7 +18,7 @@ export default async function DeclarationsPage() {
     <DeclarationForm regime={year.regime} landlords={landlordViews} />
     <h2 className="text-2xl font-semibold">Saved declarations</h2>
     {!views.length && <p>No declarations yet.</p>}
-    {views.map((saved) => <details className="rounded-lg border border-slate-300 p-4" key={`${saved.id}-${saved.revision}`}><summary>{categoryLabels[saved.category]} · {saved.amount === null ? "Amount unknown" : `₹${paiseToRupees(saved.amount)}`} · Draft</summary><div className="mt-4 space-y-4"><DeclarationForm regime={year.regime} landlords={landlordViews} saved={saved} /><DeleteDeclarationForm id={saved.id} /></div></details>)}
+    {views.map((saved) => <details className="rounded-lg border border-slate-300 p-4" key={`${saved.id}-${saved.revision}`}><summary>{categoryLabels[saved.category]} · {saved.amount === null ? "Amount unknown" : `₹${paiseToRupees(saved.amount)}`} · {declarations.data.find((row) => row.id === saved.id)?.status.replaceAll("_", " ")}</summary><div className="mt-4 space-y-4"><DeclarationForm regime={year.regime} landlords={landlordViews} saved={saved} /><DeleteDeclarationForm id={saved.id} /></div></details>)}
     {year.regime === "old" && <><LandlordForm /><h2 className="text-2xl font-semibold">Landlords</h2>{landlordViews.map((saved) => <details key={`${saved.id}-${saved.revision}`} className="rounded-lg border border-slate-300 p-4"><summary>{saved.name} · PAN {saved.panLast4 ? `******${saved.panLast4}` : "not supplied"}</summary><LandlordForm saved={saved} /></details>)}</>}
   </section>;
 }
