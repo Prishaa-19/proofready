@@ -13,7 +13,7 @@ export async function readDocument(file: File, options: { signal: AbortSignal; p
   const origin = window.location.origin;
   let worker: Awaited<ReturnType<typeof import("tesseract.js").createWorker>> | undefined;
   let stopping: Promise<unknown> | undefined;
-  const stop = () => stopping ??= worker?.terminate() ?? Promise.resolve();
+  const stop = () => worker ? stopping ??= worker.terminate() : Promise.resolve();
   const abort = () => { void stop(); }; signal.addEventListener("abort", abort, { once: true });
   async function recognize(canvas: HTMLCanvasElement) {
     signal.throwIfAborted();
@@ -27,7 +27,7 @@ export async function readDocument(file: File, options: { signal: AbortSignal; p
   try {
     if (file.type === "application/pdf") {
       const pdfjs = await import("pdfjs-dist"); pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
-      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: options.password, stopAtErrors: true, disableFontFace: true, useSystemFonts: false,
+      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: options.password, stopAtErrors: true, disableFontFace: true, useSystemFonts: false, verbosity: 0,
         cMapUrl: `${origin}/vendor/cmaps/`, standardFontDataUrl: `${origin}/vendor/standard_fonts/`, wasmUrl: `${origin}/vendor/wasm/` });
       const abortPdf = () => { void task.destroy(); }; signal.addEventListener("abort", abortPdf, { once: true });
       try {

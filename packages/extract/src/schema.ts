@@ -23,7 +23,7 @@ export const fieldSpecs: Record<string, Record<string, FieldSpec>> = {
   lta_proof: { traveller: text("Traveller", "travell?er(?: name)?", "passenger(?: name)?"), from: text("From", "from", "origin"), to: text("To", "to", "destination"), journey_date: date("Journey date", "journey date", "travel date", "date"), fare: amount("Travel fare", "fare(?: paid| amount)?", "travel cost") },
 };
 export const rawTextKinds = ["form_16", "form_130", "ais", "form_26as", "form_168", "supporting_proof", "rent_agreement"];
-export const specsFor = (kind: string) => fieldSpecs[kind] ?? {};
+export const specsFor = (kind: string) => Object.hasOwn(fieldSpecs, kind) ? fieldSpecs[kind]! : {};
 export function schemaFor(kind: string) { return z.strictObject(Object.fromEntries(Object.keys(specsFor(kind)).map((key) => [key, fieldSchema]))); }
 export function jsonSchemaFor(kind: string) { const schema = z.toJSONSchema(schemaFor(kind)); delete schema.$schema; return schema; }
 export type Proposals = Record<string, ProposedField>;
@@ -38,11 +38,11 @@ export function rupeesToPaise(value: string): number {
 }
 export const formatPaise = (value: number) => `${BigInt(value) / 100n}.${String(BigInt(value) % 100n).padStart(2, "0")}`;
 export function normalizeDate(value: string): string {
-  const match = value.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
-  return z.iso.date().parse(match ? `${match[3]}-${match[2]}-${match[1]}` : value.trim());
+  const match = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  return z.iso.date().parse(match ? `${match[3]}-${match[2]!.padStart(2, "0")}-${match[1]!.padStart(2, "0")}` : value.trim());
 }
 export function normalizeValue(spec: FieldSpec, value: string): string {
-  const trimmed = value.trim();
+  const trimmed = value.trim().normalize("NFKC");
   if (suspectedAadhaar(trimmed)) throw new Error("Unsafe identifier.");
   if (spec.type === "amount_paise") return formatPaise(rupeesToPaise(trimmed));
   if (spec.type === "date") return normalizeDate(trimmed);

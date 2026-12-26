@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { RuleExtractor, jsonSchemaFor, schemaFor, rupeesToPaise, type TextPage } from "../index";
+import { RuleExtractor, jsonSchemaFor, schemaFor, rupeesToPaise, maskPan, containsPan, type TextPage } from "../index";
 import { readPdfText } from "../pdf-server";
 import { minimizeAiText, OpenAIExtractor } from "../openai";
 const pages = (text: string): TextPage[] => [{ page: 1, text, method: "pdf_text" }];
@@ -12,7 +12,7 @@ describe("golden PDFs: actual PDF.js text to proposals", () => {
     await expect(readPdfText(bytes)).rejects.toThrow("PDF_PASSWORD_REQUIRED");
     expect((await readPdfText(bytes, "sample-password"))[0]?.text).toContain("SAMPLE");
     await expect(readPdfText(bytes)).rejects.toThrow("PDF_PASSWORD_REQUIRED");
-  });
+  }, 30000); // Cold PDF.js startup plus three protected-file reads can exceed 5s on CI.
   it.each([
     ["rent-receipt", "rent_receipt", { landlord_name: "Mira Sample", landlord_pan: "ABCDE1234F", amount: "20000.25", period_start: "2026-04-01", period_end: "2026-04-30", payment_date: "2026-04-05" }],
     ["insurance-receipt", "insurance_premium", { insurer: "Sample Insurance Limited", policy_holder: "Asha Sample", insured_persons: "Asha Sample; Nila Sample", premium: "25000.50", payment_mode: "non_cash", payment_date: "2026-06-15" }],
@@ -33,6 +33,22 @@ describe("deterministic extraction safety and uncertainty", () => {
     const fields = await extractor.extract("rent_receipt", pages(`${receipt}\nRent paid: 1.00`));
     expect(fields.amount).toEqual({ value: null, confidence: "low", page: null });
     expect((await extractor.extract("rent_receipt", pages("SAMPLE no facts here"))).payment_date?.value).toBeNull();
+  });
+  it("does not ignore an unparsable conflicting amount label", async () => {
+    expect((await extractor.extract("rent_receipt", pages(`${receipt}\nRent paid: USD unknown`))).amount?.value).toBeNull();
+  });
+  it.each([["April 2026", "2026-04-01", "2026-04-30"], ["2028-02", "2028-02-01", "2028-02-29"]])("reads an explicit month %s without inventing a year", async (month, start, end) => {
+    const fields = await extractor.extract("rent_receipt", pages(`Rent month: ${month}`));
+    expect(fields.period_start?.value).toBe(start); expect(fields.period_end?.value).toBe(end);
+  });
+  it("reads a labelled rent period and leaves unknown months unresolved", async () => {
+    const fields = await extractor.extract("rent_receipt", pages("Period: 1/4/2026 to 30/4/2026"));
+    expect(fields.period_start?.value).toBe("2026-04-01"); expect(fields.period_end?.value).toBe("2026-04-30");
+    expect((await extractor.extract("rent_receipt", pages("Month: April"))).period_start?.value).toBeNull();
+  });
+  it("masks normalized/full-width PAN and prevents generic-field leakage", async () => {
+    const pan = "ＡＢＣＤＥ１２３４Ｆ"; expect(maskPan(pan)).toBe("******234F"); expect(containsPan(pan)).toBe(true);
+    expect((await extractor.extract("rent_receipt", pages(`Landlord name: ${pan}`))).landlord_name?.value).toBeNull();
   });
   it.each(["1,00,000.01", "100,000.01", "100000.01"])("parses Indian and unformatted %s exactly", (value) => expect(rupeesToPaise(value)).toBe(10000001));
   it.each(["1,2,3", "1.001", "-1", "1e3", "90071992547409.92"])("rejects unsafe monetary input %s", (value) => expect(() => rupeesToPaise(value)).toThrow());

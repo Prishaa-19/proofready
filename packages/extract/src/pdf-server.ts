@@ -4,7 +4,7 @@ import { type TextPage } from "./schema";
 /** Standard PDF.js reading using a supplied password, once, without caching. */
 export async function readPdfText(bytes: Uint8Array, password?: string): Promise<TextPage[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), password, stopAtErrors: true, useSystemFonts: false });
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), password, stopAtErrors: true, useSystemFonts: false, verbosity: 0 });
   try {
     const document = await task.promise;
     if (document.numPages > 30) throw new Error("Page limit.");
