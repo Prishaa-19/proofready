@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Generated local PDF/OCR runtime assets (copied from pinned dependencies)
 apps/web/public/vendor/
+
+# Synthetic fixture rendering intermediates
+tmp/pdfs/

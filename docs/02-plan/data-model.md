@@ -116,7 +116,7 @@ PAN is optional on drafts; the rule determines when it is required from confirme
 
 ## 5. documents
 
-Metadata for private encrypted evidence and generated artifacts. Supabase Storage holds encrypted bytes; no database BLOB of the PDF/image or full OCR transcript is needed.
+Metadata for private encrypted evidence and generated artifacts. Supabase Storage holds encrypted bytes; no database BLOB of the PDF/image is needed. PR #4 explicitly retains page text only in an application-encrypted envelope for review and future statement matching.
 
 | Column | Type | Meaning / constraints |
 |---|---|---|
@@ -130,6 +130,9 @@ Metadata for private encrypted evidence and generated artifacts. Supabase Storag
 | `page_count` | integer, nullable | PDF page count, at most 30 for uploaded proof; image is one page. |
 | `content_digest` | text | Digest for integrity/duplicate checks within the same user; no global deduplication lookup. |
 | `file_envelope` | jsonb | Wrapped file key, wrapping-key version, algorithm, nonce/tag and envelope version. No plaintext file key. |
+| `text_envelope` | jsonb, nullable | PR #4: application-encrypted page text, including local OCR; no plaintext source transcript in JSON. Bound to owner/year/document. |
+| `extraction_run_id` | uuid, nullable | PR #4: generation token for preventing late/retried jobs from replacing newer results. |
+| `extraction_completed_at` | timestamptz, nullable | PR #4: last successfully committed reading/extraction time. |
 | `income_period_start`, `income_period_end` | date, nullable | Detected/entered period, pending confirmation; must not silently change workspace. |
 | `classification_confirmed_at` | timestamptz, nullable | Confirmation of kind, income period and evidence association. |
 | `status` | text | `uploading`, `awaiting_consent`, `extracting`, `needs_review`, `ready`, `failed` or `deleting`. `ready` never confirms individual fields. |
@@ -143,7 +146,7 @@ Metadata for private encrypted evidence and generated artifacts. Supabase Storag
 | `uploaded_at` | timestamptz, nullable | PR #1 review: set only after server type/size/hash verification. |
 | `updated_at` | timestamptz | Last lifecycle change. |
 
-Reject Aadhaar/password-protected or unscreenable files before upload; do not create an evidence row containing rejected contents. A failed transfer may leave only safe lifecycle metadata and must clean up its orphan object/key envelope. Store the current consent on the document and historical grant/revocation events in `audit_log`. AI dispatch checks that the consent digest and revision match the actual minimised text. Extraction retries require the same still-valid consent.
+Reject Aadhaar-bearing or unscreenable files before upload; do not create an evidence row containing rejected contents. PR #4 permits supplied-password PDFs after local screening, then uses the password once for server reading without storing/logging it. A failed transfer may leave only safe lifecycle metadata and must clean up its orphan object/key envelope. Store the current consent on the document and historical grant/revocation events in `audit_log`. AI dispatch checks that the consent digest and revision match the actual minimised text. Extraction retries require fresh document consent.
 
 PR #1 review supersedes the initial document-write policy: owner SELECT remains under RLS, but INSERT/UPDATE/DELETE are server-only so verification cannot be forged. Added states `pending_upload` and `uploaded` distinguish a two-hour reservation from a verified transfer; neither confirms document classification or extracted fields. The server owns the canonical path, expected type/size/hash and wrapped file key. Downloads are signed for 60 seconds after ownership and verified-state checks.
 
@@ -166,7 +169,7 @@ One revision of a typed fact, whether suggested from a document or entered manua
 | `declaration_id` | uuid, nullable | Associated claim item; null for standalone statement/workspace facts. |
 | `landlord_id` | uuid, nullable | Related landlord where applicable, in the same scope. |
 | `field_key` | text | Allowlisted semantic field such as declared amount, evidenced premium, rent period or employer NPS contribution; separates declared intent from evidence. |
-| `source_kind` | text | `manual`, `pdf_text` or `ocr_ai`; not a claim of correctness. |
+| `source_kind` | text | `manual`, `pdf_text`, `local_ocr` or `ocr_ai`; not a claim of correctness. PR #4 distinguishes offline OCR from AI extraction. |
 | `source_revision` | integer | Document/declaration/landlord/regime revision for this fact, selected by its field schema. |
 | `source_location` | jsonb, nullable | Page number/text offsets/bounding box or manual field path; no raw snippet. |
 | `value_type` | text | `amount_paise`, `text`, `date`, `boolean`, `integer` or `pan`. |

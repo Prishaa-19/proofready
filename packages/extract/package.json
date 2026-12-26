@@ -4,13 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
+    "./pdf-server": "./src/pdf-server.ts",
+    "./openai": "./src/openai.ts"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
-  }
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "samples": "node scripts/generate-samples.mjs"
+  },
+  "dependencies": { "pdfjs-dist": "6.5.438", "tesseract.js": "7.0.0", "zod": "4.6.7" },
+  "devDependencies": { "@types/node": "24.10.1", "vite": "8.4.5", "vitest": "5.1.2", "pdf-lib": "1.17.1", "@napi-rs/canvas": "0.1.88" }
 }

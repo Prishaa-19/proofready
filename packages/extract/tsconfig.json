@@ -4,7 +4,8 @@
     "declaration": true,
     "rootDir": "src",
     "outDir": "dist",
-    "types": []
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
