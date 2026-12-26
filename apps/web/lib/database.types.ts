@@ -835,6 +835,7 @@ export type Database = {
       }
       rule_runs: {
         Row: {
+          report_cards: Json
           confirmed_field_refs: NonNullable<Json>
           created_at: string
           engine_version: string
@@ -854,6 +855,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          report_cards?: Json
           confirmed_field_refs?: NonNullable<Json>
           created_at?: string
           engine_version: string
@@ -872,6 +874,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          report_cards?: Json
           confirmed_field_refs?: NonNullable<Json>
           created_at?: string
           engine_version?: string
@@ -971,6 +974,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      confirm_report_fact: { Args: { p_declaration: string; p_revision: number; p_key: string; p_type: string; p_value: Json; p_amount: number | null }; Returns: string }
+      save_gap_report: { Args: { p_year: string; p_revision: number; p_version: string; p_digest: string; p_refs: Json; p_cards: Json; p_findings: Json }; Returns: string }
       revoke_document_ai: { Args: { p_document_id: string }; Returns: boolean }
       begin_document_extraction: {
         Args: { p_document_id: string; p_revision: number; p_digest: string; p_ai: boolean }

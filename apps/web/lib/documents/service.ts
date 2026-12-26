@@ -22,6 +22,7 @@ export async function ownedDocument(documentId: unknown, session: Awaited<Return
 
 export async function prepareDocumentUpload(input: unknown) {
   const session = await requireSession();
+  if (session.isDemo) return { ok: false as const, message: "Demo mode accepts only the seeded synthetic documents. Real-file uploads are disabled." };
   const parsed = uploadSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, message: "Choose a PDF, PNG or JPEG up to 10 MB with valid upload metadata." };
   const data = parsed.data;

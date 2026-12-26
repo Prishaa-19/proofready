@@ -11,6 +11,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r --if-present test",
     "test:integration": "pnpm --filter @proofready/web test:integration",
+    "seed:demo": "pnpm --filter @proofready/web seed:demo",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm -r typecheck"
   },

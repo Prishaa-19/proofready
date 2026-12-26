@@ -41,6 +41,7 @@ export async function extractDocument(raw: unknown) {
   try {
     const doc = await ownedDocument(input.documentId, session); if (!canStartReading(doc.status, doc.updated_at) || doc.revision !== input.revision) return unavailable;
     const useAi = input.extractor === "openai" && Object.keys(specsFor(doc.kind)).length > 0;
+    if (useAi && session.isDemo) return { ok: false as const, message: "The demo uses offline extraction only; no external AI request is sent." };
     if (useAi && (!input.consent || !aiConfigured() || !input.approvedDigest)) return { ok: false as const, message: "AI requires configured access and approval of this document's text." };
     const stored = await createServiceClient().storage.from("documents").download(doc.storage_path);
     if (stored.error || !stored.data) return unavailable;

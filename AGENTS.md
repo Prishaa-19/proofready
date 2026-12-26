@@ -33,6 +33,7 @@ Run these commands from the repository root with Node.js 24 and pnpm 10.32.1 (pi
 | `pnpm test:integration` | After `pnpm build`, run live Supabase/HTTP isolation tests with `apps/web/.env.local`; missing credentials skip in CI. |
 | `pnpm lint` | Lint repository JavaScript and TypeScript with zero warnings allowed. |
 | `pnpm typecheck` | Generate Next.js route types and check all three packages without emitting JavaScript. |
+| `pnpm seed:demo` | Generate missing local demo credentials privately, then reset only the administrator-marked shared synthetic account and its files. Requires local Supabase credentials; never use a personal account. |
 
 On Windows PowerShell, use `pnpm.cmd` in place of `pnpm` if script execution policy blocks the PowerShell shim.
 

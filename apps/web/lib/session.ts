@@ -8,7 +8,7 @@ export const requireSession = cache(async () => {
   // A server-verified user record, never the unverified user from getSession().
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous || !data.user.email_confirmed_at) redirect("/login");
-  return { supabase, userId: data.user.id };
+  return { supabase, userId: data.user.id, isDemo: data.user.app_metadata?.proofready_demo === true };
 });
 
 export async function getWorkspace() {

@@ -1,0 +1,16 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { demoCredentials } from "@/lib/demo/config";
+import { tryDemo } from "@/app/demo/actions";
+import { prepareDocumentUpload } from "@/lib/documents/service";
+const mocks = vi.hoisted(() => ({ signIn: vi.fn(), signOut: vi.fn(), session: vi.fn(), admin: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: () => ({ auth: { signInWithPassword: mocks.signIn, signOut: mocks.signOut } }) }));
+vi.mock("@/lib/session", () => ({ requireSession: mocks.session }));
+vi.mock("@/lib/supabase/admin", () => ({ createServiceClient: mocks.admin }));
+vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`); } }));
+beforeEach(() => { vi.resetAllMocks(); vi.stubEnv("DEMO_USER_EMAIL", "synthetic-demo@example.com"); vi.stubEnv("DEMO_USER_PASSWORD", "synthetic-demo-password-not-a-secret-000000"); });
+afterEach(() => vi.unstubAllEnvs());
+it("fails closed if credentials are absent, weak or not synthetic", () => { vi.stubEnv("DEMO_USER_PASSWORD", ""); expect(demoCredentials()).toBeNull(); vi.stubEnv("DEMO_USER_PASSWORD", "synthetic-demo-password-not-a-secret-000000"); vi.stubEnv("DEMO_USER_EMAIL", "real@invalid.test"); expect(demoCredentials()).toBeNull(); });
+it("signs into only an administrator-marked demo identity without sending email", async () => { mocks.signIn.mockResolvedValue({ data: { user: { app_metadata: { proofready_demo: true } } }, error: null }); await expect(tryDemo()).rejects.toThrow("REDIRECT:/app/report"); expect(mocks.signIn).toHaveBeenCalledOnce(); expect(mocks.admin).not.toHaveBeenCalled(); });
+it("refuses a misconfigured normal account and removes its temporary session", async () => { mocks.signIn.mockResolvedValue({ data: { user: { app_metadata: {} }, session: {} }, error: null }); await expect(tryDemo()).rejects.toThrow("REDIRECT:/?demo=unavailable"); expect(mocks.signOut).toHaveBeenCalledOnce(); });
+it("does not create a service client or upload reservation for demo uploads", async () => { mocks.session.mockResolvedValue({ userId: "synthetic", isDemo: true }); expect((await prepareDocumentUpload({})).ok).toBe(false); expect(mocks.admin).not.toHaveBeenCalled(); });
+it("does not attempt sign-in without configuration", async () => { vi.stubEnv("DEMO_USER_PASSWORD", ""); await expect(tryDemo()).rejects.toThrow("REDIRECT:/?demo=unavailable"); expect(mocks.signIn).not.toHaveBeenCalled(); });
