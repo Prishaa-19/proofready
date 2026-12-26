@@ -127,11 +127,11 @@ No declaration field requests Aadhaar. Amounts use INR; the form accepts zero wh
 
 ### P0-09 — Demo mode
 
-1. The visitor chooses "Try demo" before login.
-2. The app loads labelled synthetic declarations and documents with representative missing-proof and amount-difference cases.
-3. The visitor can select a regime, review seeded extraction suggestions, run checks and resolve gaps.
-4. Demo upload interactions use only provided synthetic files. Real-file upload, external email and connections to private user data are disabled.
-5. Reset restores the starting dataset. Leaving demo discards changes; creating an account starts a separate empty workspace.
+1. The visitor chooses "Try the demo" without an email step. PR #5's explicit shared-account request supersedes the original local/discard-on-exit demo assumption: a server action authenticates a dedicated administrator-marked synthetic user with server-only credentials.
+2. The app loads labelled synthetic declarations and confirmed SAMPLE documents, with two missing rent months, an over-cap section 123 claim and a cash insurance premium. A fake landlord PAN is present and encrypted; missing PAN is not an intentional demo issue.
+3. Visitors share this synthetic workspace and can select a regime, review fields and run checks. A banner states "Demo account – data resets" and warns against entering personal information. It is not a private per-visitor workspace.
+4. Real-file upload and external AI are blocked by server checks as well as the demo UI. The same owner/year RLS and denied direct Storage policy keep ordinary users' data separate. The demo login sends no email.
+5. `pnpm seed:demo` resets only the marked synthetic account, files and scenario. Exiting signs out rather than discarding other visitors' changes. A real account starts its own separate workspace and never imports demo data.
 
 ## 4. Acceptance criteria
 
@@ -149,7 +149,7 @@ These statements define feature completion. Validate app behaviour using synthet
 | P0-06 — AI extraction | Every proposed field starts unconfirmed and has a source reference or an explicit "source unavailable" label. No field is confirmed solely because confidence is high. Correcting one field does not confirm another. Missing/uncertain fields are never filled with invented facts. Rules ignore unconfirmed values; unsupported evidence stays "Needs review". Replacement of a source document invalidates its dependent confirmations. |
 | P0-07 — Rules engine | Repeated runs on the same confirmed inputs and rule version produce the same results. Checks use the boundary cases below and include a source/reason. Missing inputs never produce a false pass. A supported tax-year/regime mismatch blocks the check. An unresearched eligibility question remains "Needs review" with no guessed limit. |
 | P0-08 — Gap report | A fixture containing a missing rent agreement, an unconfirmed amount and a declared/evidenced difference shows three distinguishable issues with corrective actions. Fixing and rechecking each clears that issue. An applicable claim with a declaration but no proof stays unresolved. Old inputs/results are visibly stale after an edit. Not-applicable claims do not reduce readiness. |
-| P0-09 — Demo | A visitor can finish the P0 journey without an account. Every screen identifies synthetic/demo data. Reset reproduces the initial scenario. Demo actions neither read nor write authenticated user records, send emails nor accept real documents. Account creation does not import the demo dataset. |
+| P0-09 — Demo | A visitor enters without an email step using the dedicated shared synthetic account. Private workspace screens show the demo banner. The seed command reproduces the initial scenario and never resets an unmarked account. Demo actions cannot read/write any other user's records or files, send external AI requests or accept real-file uploads. Creating a real account does not import demo data. |
 
 ### Rule scenarios required for P0
 

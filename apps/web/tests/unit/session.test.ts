@@ -32,6 +32,12 @@ describe("server-side session and workspace boundary", () => {
     expect((await requireSession()).userId).toBe("owner-a");
     expect(mocks.getUser).toHaveBeenCalledOnce();
   });
+  it("trusts only administrator-controlled demo metadata, not user metadata", async () => {
+    mocks.getUser.mockResolvedValue({ error: null, data: { user: { id: "owner-a", email_confirmed_at: "2026-12-22", app_metadata: {}, user_metadata: { proofready_demo: true } } } });
+    expect((await requireSession()).isDemo).toBe(false);
+    mocks.getUser.mockResolvedValue({ error: null, data: { user: { id: "owner-a", email_confirmed_at: "2026-12-22", app_metadata: { proofready_demo: true } } } });
+    expect((await requireSession()).isDemo).toBe(true);
+  });
   it("filters private reads by verified owner and supported tax year", async () => {
     expect((await getWorkspace())?.id).toBe("workspace-a");
     expect(mocks.from).toHaveBeenCalledWith("tax_years");

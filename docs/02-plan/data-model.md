@@ -195,6 +195,7 @@ One execution against an explicit ruleset and a fixed set of confirmed inputs. P
 | `input_revision` | bigint | Workspace content revision captured at start. |
 | `regime` | text | Confirmed `old`/`new` snapshot; unsure cannot produce regime-dependent results. |
 | `confirmed_field_refs` | jsonb | Immutable list of field revision IDs and evidence/classification revisions used. All belong to this owner/year. No raw values or PAN copies. |
+| `report_cards` | jsonb | PR #5: up to six area summaries with declared/proved/allowed/shortfall in whole paise, nullable for unknowns, plus readiness status and explicit non-claim flag. Server Zod validation rejects unsafe or fractional paise. No source text or identifiers. |
 | `status` | text | `queued`, `running`, `completed`, `failed` or `stale`. |
 | `idempotency_key` | text | Unique within owner/year for an intentional execution/retry. |
 | `started_at`, `finished_at` | timestamptz, nullable | Execution timing. |
@@ -202,6 +203,8 @@ One execution against an explicit ruleset and a fixed set of confirmed inputs. P
 | `updated_at` | timestamptz | Lifecycle change only after input capture. |
 
 The adapter reloads referenced confirmed field revisions and derives only minimum facts, such as confirmed PAN presence, for the engine. It does not decrypt PAN into a rule input. Revisions prevent later corrections from changing a historical run's meaning. A source deletion can remove historical inputs; such runs are invalidated and cannot be presented as replayable.
+
+PR #5 saves a run, findings and a `rules_executed` audit event in one owner/RLS-scoped transaction. A workspace revision is captured before row reads, checked after reads and compared again under a database lock when saving. Confirming/correcting/deleting any extracted field invalidates previous reports. Reference lists are validated on insertion or when rewritten, not when a historical run is merely marked stale after source deletion. Cached cards are hidden when revision, regime or rules digest changes. Manual eligibility facts use individually confirmed `report.*` fields linked to the declaration revision; corrections append/supersede field revisions. Changing landlord facts resets linked declarations to draft.
 
 ## 8. findings
 
